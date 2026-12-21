@@ -11,6 +11,7 @@ export type SheetAppt = {
   status: string;
   title: string;
   source?: string;
+  confirmed_at?: string | null;
   contact: { first_name: string; last_name: string } | null;
   service: { name: string } | null;
 };
@@ -96,7 +97,7 @@ export function DaySheet({
                   <span>
                     {clock(st)}
                     {short ? "" : ` ${a.service?.name ?? a.title}`}
-                    {a.status === "no_show" ? ", no-show" : a.status === "checked_in" ? ", here" : ""}
+                    {a.status === "no_show" ? ", no-show" : a.status === "checked_in" ? ", here" : a.status === "booked" && a.confirmed_at ? ", confirmed" : ""}
                     {a.source === "web" && !short ? ", booked online" : ""}
                   </span>
                 </Link>

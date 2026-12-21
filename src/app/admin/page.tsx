@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { newWorkspace } from "@/app/actions/auth";
-import { setAgreement } from "@/lib/act/admin";
+import { makeCronKey, saveStripeSecret, setAgreement } from "@/lib/act/admin";
 import { ActionForm, Submit } from "@/components/forms";
 import { dateYear } from "@/lib/format";
 import { INDUSTRY, ROLE_LABEL, type Industry } from "@/lib/industry";
@@ -18,10 +18,12 @@ export default async function Admin() {
   const { data: pa } = await supabase.from("platform_admins").select("user_id").maybeSingle();
   if (!pa) notFound();
 
-  const [{ data: workspaces }, { data: invites }, { data: baas }] = await Promise.all([
+  const [{ data: workspaces }, { data: invites }, { data: baas }, { data: cronMade }, { data: stripeSet }] = await Promise.all([
     supabase.from("workspaces").select("id, name, slug, industry, is_demo, phi_enabled, created_at").order("is_demo").order("created_at", { ascending: false }),
     supabase.from("invitations").select("id, email, role, expires_at, accepted_at, workspace_id, created_at").order("created_at", { ascending: false }).limit(40),
     supabase.from("vendor_agreements").select("*"),
+    supabase.rpc("cron_key_made"),
+    supabase.rpc("stripe_ready"),
   ]);
   const ORDER = ["supabase", "vercel", "anthropic", "twilio", "paubox"];
   const VENDOR: Record<string, { name: string; what: string; how: string }> = {
@@ -201,6 +203,46 @@ export default async function Admin() {
                 </li>
               );
             })}
+          </ul>
+        </section>
+
+        <section className="section" style={{ marginTop: 34 }}>
+          <div className="section-head">
+            <h2>Automatic texts and online payments</h2>
+            <span className="aside">Set once for every business</span>
+          </div>
+          <ul className="lines">
+            <li style={{ display: "block" }}>
+              <p style={{ margin: "0 0 6px" }}>
+                <b>Sending key</b>{" "}
+                <span className={`tag ${cronMade ? "ok" : ""}`}>{cronMade ? `made ${dateYear(String(cronMade))}` : "not made"}</span>
+              </p>
+              <p className="small quiet" style={{ margin: "0 0 8px" }}>
+                Reminders, confirmations and collections texts wait in each business&rsquo;s outbox until the scheduler sends them. Make the key, set it as STATXD_CRON_KEY on the
+                server, and run supabase/cron.sql once so they go out every five minutes.
+              </p>
+              <ActionForm action={makeCronKey} className="form inline" confirm={cronMade ? "Make a new key? The old one stops working." : undefined}>
+                <Submit className="btn ghost small" busy="Making…">
+                  {cronMade ? "Make a new key" : "Make the sending key"}
+                </Submit>
+              </ActionForm>
+            </li>
+            <li style={{ display: "block" }}>
+              <p style={{ margin: "0 0 6px" }}>
+                <b>Stripe webhook</b> <span className={`tag ${stripeSet ? "ok" : ""}`}>{stripeSet ? "set" : "not set"}</span>
+              </p>
+              <p className="small quiet" style={{ margin: "0 0 8px" }}>
+                In Stripe, add an endpoint for /api/stripe/webhook that listens to events on connected accounts (checkout.session.completed and
+                checkout.session.async_payment_succeeded), then paste its signing secret here. Payments made from a pay link then post to the bills by themselves.
+              </p>
+              <ActionForm action={saveStripeSecret} className="form inline">
+                <label className="field">
+                  Signing secret
+                  <input name="secret" type="password" autoComplete="off" placeholder="whsec_…" required />
+                </label>
+                <Submit className="btn ghost small">Save</Submit>
+              </ActionForm>
+            </li>
           </ul>
         </section>
       </main>

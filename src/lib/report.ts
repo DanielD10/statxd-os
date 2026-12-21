@@ -10,6 +10,8 @@ export type Report = {
     orders: { amount: number; count: number };
     total: number;
   };
+  /** Settled without money coming in. */
+  written_off: { amount: number; count: number };
   sales_tax: { months: { month: string; sales: number; taxable: number; tax: number }[]; tax: number };
   cogs: { lines: { category: string; amount: number }[]; total: number };
   labor: { people: { name: string; title: string; pay_type: string; rate: number; hours: number; gross: number }[]; total: number } | null;

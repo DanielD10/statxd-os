@@ -82,6 +82,14 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             <dt>Owes</dt>
             <dd>{money(owed)}</dd>
           </div>
+          {["owner", "manager", "billing", "front_desk"].includes(ctx.role) ? (
+            <div>
+              <dt>Collections</dt>
+              <dd className="small" style={{ fontSize: 15, paddingTop: 6 }}>
+                <Link href={`${base}/collections/${id}`}>Their account, pay link and history</Link>
+              </dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
 

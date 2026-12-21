@@ -29,6 +29,8 @@ export function InvoiceTag({ status, kind, overdue }: { status: string; kind?: s
       return <span className="tag ok">paid</span>;
     case "void":
       return <span className="tag off">void</span>;
+    case "written_off":
+      return <span className="tag off">written off</span>;
     case "draft":
       return <span className="tag off">draft</span>;
     default:

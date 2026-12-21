@@ -39,7 +39,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
   const [{ data: invoices }, { data: openAll }, { data: paidMonth }, { data: people }, { data: items }] = await Promise.all([
     q,
     supabase.from("invoices").select("total, paid, due_on").eq("workspace_id", ws.id).eq("status", "open").neq("kind", "estimate"),
-    supabase.from("payments").select("amount").eq("workspace_id", ws.id).gte("received_at", monthStart),
+    supabase.from("payments").select("amount").eq("workspace_id", ws.id).neq("method", "write_off").gte("received_at", monthStart),
     supabase.from("contacts").select("id, first_name, last_name").eq("workspace_id", ws.id).eq("archived", false).order("first_name").limit(1000),
     supabase.from("items").select("id, name, price, on_hand, unit").eq("workspace_id", ws.id).eq("sellable", true).eq("active", true).order("name"),
   ]);

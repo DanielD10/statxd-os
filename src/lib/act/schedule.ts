@@ -1,6 +1,7 @@
 "use server";
 
 import { done, maybe, must, text } from "@/lib/actions";
+import { sendSoon } from "@/lib/outbox";
 import { zoned } from "@/lib/format";
 import { run } from "@/lib/act/run";
 
@@ -24,6 +25,7 @@ export async function book(slug: string, fd: FormData) {
         notes: text(fd, "notes"),
       }),
     );
+    sendSoon();
     return `Booked ${service.name.toLowerCase()} for the ${words.person}.`;
   });
 }
@@ -33,6 +35,7 @@ const LABEL: Record<string, string> = { checked_in: "Checked in.", no_show: "Mar
 export async function setApptStatus(slug: string, id: string, status: "checked_in" | "no_show" | "cancelled" | "booked") {
   return run(slug, async ({ supabase }) => {
     must(await supabase.from("appointments").update({ status }).eq("id", id));
+    sendSoon();
     return LABEL[status];
   });
 }

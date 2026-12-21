@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { acceptEstimate, addLine, recordPayment, removeLine, setInvoiceStatus } from "@/lib/act/billing";
 import { MONEY } from "@/lib/act/run";
 import { InvoiceTag } from "@/components/bits";
+import { textPayLink } from "@/lib/act/collections";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
 import { has } from "@/lib/industry";
@@ -228,8 +229,11 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
                 {(payments ?? []).map((p) => (
                   <li key={p.id}>
                     <span>
-                      {p.method[0].toUpperCase() + p.method.slice(1)}
-                      <span className="sub">{when(p.received_at, ws.timezone)}</span>
+                      {p.method === "write_off" ? "Written off" : p.ref ? "Paid online" : p.method[0].toUpperCase() + p.method.slice(1)}
+                      <span className="sub">
+                        {when(p.received_at, ws.timezone)}
+                        {p.method === "write_off" && p.note ? `. ${p.note}` : ""}
+                      </span>
                     </span>
                     <span className="end">{money(p.amount)}</span>
                   </li>
@@ -268,14 +272,24 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
               <p className="quiet">When the client says yes, accept it. The estimate becomes an invoice line for line, and it shows on the job.</p>
             </section>
           )}
-          {inv.contact?.phone || inv.contact?.email ? (
+          {inv.contact && !isEstimate && inv.status === "open" && owed > 0 ? (
             <section className="section">
               <div className="section-head">
-                <h2>Send it</h2>
+                <h2>Get it paid</h2>
               </div>
-              <p className="quiet small">
-                Email and text delivery switch on once a sending address and phone number are connected. Until then, print this page or read the total over the phone.
+              <p className="small" style={{ marginTop: 0 }}>
+                {fullName(inv.contact)} has one pay link for everything they owe. Text it, print a statement with it, or see their reminders and history.
               </p>
+              <div className="actions">
+                {inv.contact.phone ? (
+                  <ActionButton action={textPayLink.bind(null, slug, inv.contact.id)} className="btn small" busy="Texting…">
+                    Text the pay link
+                  </ActionButton>
+                ) : null}
+                <Link className="btn ghost small" href={`${base}/collections/${inv.contact.id}`}>
+                  Their account
+                </Link>
+              </div>
             </section>
           ) : null}
         </aside>

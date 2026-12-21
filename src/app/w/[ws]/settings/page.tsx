@@ -5,6 +5,7 @@ import { LEADS } from "@/lib/act/run";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { OwnFields } from "@/components/own-fields";
 import { WritingSettings } from "@/components/writing-settings";
+import { AutoTextSettings, PaymentSettings } from "@/components/texts-settings";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
@@ -63,8 +64,9 @@ const TABLE: Record<string, string> = {
 
 const toTime = (m: number | undefined) => (m == null ? "" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
 
-export default async function Settings({ params }: { params: Promise<{ ws: string }> }) {
+export default async function Settings({ params, searchParams }: { params: Promise<{ ws: string }>; searchParams: Promise<{ stripe?: string }> }) {
   const { ws: slug } = await params;
+  const { stripe: stripeSaid } = await searchParams;
   const ctx = await loadWorkspace(slug);
   requireRole(ctx, LEADS);
   const { supabase, ws, role, user } = ctx;
@@ -332,6 +334,10 @@ export default async function Settings({ params }: { params: Promise<{ ws: strin
           <OwnFields ctx={ctx} />
 
           <WritingSettings ctx={ctx} />
+
+          <AutoTextSettings ctx={ctx} />
+
+          <PaymentSettings ctx={ctx} said={stripeSaid} />
 
           <section className="section">
             <div className="section-head">

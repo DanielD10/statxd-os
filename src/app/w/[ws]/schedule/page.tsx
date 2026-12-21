@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { book, finishAppt, setApptStatus } from "@/lib/act/schedule";
+import { addToWaitlist, removeFromWaitlist } from "@/lib/act/collections";
 import { DaySheet, type SheetAppt } from "@/components/daysheet";
 import { ApptTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import { addDays, clock, dayBounds, fullName, longDate, minutesIn, money, phone, plural, time, todayIn, weekday } from "@/lib/format";
+import { addDays, clock, dayBounds, fullName, longDate, minutesIn, money, phone, plural, shortDate, time, todayIn, weekday } from "@/lib/format";
 import { loadWorkspace } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Schedule" };
@@ -19,17 +20,25 @@ export default async function Schedule({ params, searchParams }: { params: Promi
   const ymd = /^\d{4}-\d{2}-\d{2}$/.test(sp.d ?? "") ? sp.d! : today;
   const { start, end } = dayBounds(ymd, ws.timezone);
 
-  const [{ data: staff }, { data: appts }, { data: services }, { data: people }] = await Promise.all([
+  const [{ data: staff }, { data: appts }, { data: services }, { data: people }, { data: waiting }] = await Promise.all([
     supabase.from("staff").select("id, name, title, color").eq("workspace_id", ws.id).eq("bookable", true).eq("active", true).order("created_at"),
     supabase
       .from("appointments")
-      .select("id, staff_id, starts_at, ends_at, status, title, price, invoice_id, source, notes, contact:contacts(id, first_name, last_name, phone), service:services(id, name, minutes)")
+      .select("id, staff_id, starts_at, ends_at, status, title, price, invoice_id, source, notes, confirmed_at, contact:contacts(id, first_name, last_name, phone), service:services(id, name, minutes)")
       .eq("workspace_id", ws.id)
       .gte("starts_at", start.toISOString())
       .lt("starts_at", end.toISOString())
       .order("starts_at"),
     supabase.from("services").select("id, name, minutes, price, category").eq("workspace_id", ws.id).eq("active", true).order("category").order("name"),
     supabase.from("contacts").select("id, first_name, last_name").eq("workspace_id", ws.id).eq("archived", false).order("first_name").order("last_name").limit(1000),
+    supabase
+      .from("waitlist")
+      .select("id, from_on, to_on, note, status, offered_at, contact:contacts(id, first_name, last_name), service:services(name)")
+      .eq("workspace_id", ws.id)
+      .in("status", ["waiting", "offered"])
+      .gte("to_on", today)
+      .order("from_on")
+      .limit(50),
   ]);
 
   const list = appts ?? [];
@@ -108,6 +117,12 @@ export default async function Schedule({ params, searchParams }: { params: Promi
                   <li>
                     <span>Phone</span>
                     <span className="end">{phone(sel.contact.phone)}</span>
+                  </li>
+                ) : null}
+                {sel.status === "booked" ? (
+                  <li>
+                    <span>Confirmed</span>
+                    <span className="end">{sel.confirmed_at ? `by text, ${time(sel.confirmed_at, ws.timezone)}` : "not yet"}</span>
                   </li>
                 ) : null}
                 <li>
@@ -221,6 +236,87 @@ export default async function Schedule({ params, searchParams }: { params: Promi
               </p>
             </section>
           )}
+          <section className="section" aria-label="Waitlist">
+            <div className="section-head">
+              <h2>Waitlist</h2>
+              <span className="aside">{waiting?.length ? plural(waiting.length, "person", "people") : "Empty"}</span>
+            </div>
+            {waiting?.length ? (
+              <ul className="lines">
+                {waiting.map((w) => {
+                  const c = w.contact as unknown as { id: string; first_name: string; last_name: string } | null;
+                  const svc = w.service as unknown as { name: string } | null;
+                  return (
+                    <li key={w.id}>
+                      <span>
+                        {c ? fullName(c) : "Someone"}
+                        <span className="sub">
+                          {svc?.name ?? "Any opening"}, {w.from_on === w.to_on ? shortDate(w.from_on) : `${shortDate(w.from_on)} to ${shortDate(w.to_on)}`}
+                          {w.status === "offered" && w.offered_at ? `. Texted an opening ${time(w.offered_at, ws.timezone)}` : ""}
+                          {w.note ? `. ${w.note}` : ""}
+                        </span>
+                      </span>
+                      <span className="end">
+                        <ActionButton action={removeFromWaitlist.bind(null, slug, w.id)} className="linkish small">
+                          Remove
+                        </ActionButton>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="small quiet" style={{ marginTop: 0 }}>
+                When a booking is cancelled, the first person waiting for that day gets a text with the opening.
+              </p>
+            )}
+            <details className="fold">
+              <summary>Add someone</summary>
+              <ActionForm action={addToWaitlist.bind(null, slug)}>
+                <label className="field">
+                  Who
+                  <select name="contact_id" required defaultValue="">
+                    <option value="" disabled>
+                      Choose…
+                    </option>
+                    {(people ?? []).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {fullName(p)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  For
+                  <select name="service_id" defaultValue="">
+                    <option value="">Any opening</option>
+                    {(services ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid-2">
+                  <label className="field">
+                    From
+                    <input type="date" name="from_on" defaultValue={ymd} min={today} required />
+                  </label>
+                  <label className="field">
+                    Through
+                    <input type="date" name="to_on" defaultValue={addDays(ymd, 7)} min={today} required />
+                  </label>
+                </div>
+                <label className="field">
+                  Note
+                  <input name="note" maxLength={300} placeholder="Mornings only" />
+                </label>
+                <div className="form-foot">
+                  <Submit className="btn ghost">Add to the waitlist</Submit>
+                </div>
+              </ActionForm>
+            </details>
+          </section>
         </aside>
       </div>
     </>

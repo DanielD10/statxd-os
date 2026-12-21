@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { sendSoon } from "@/lib/outbox";
 import { supabasePublic } from "@/lib/supabase/public";
 
 /**
@@ -28,6 +29,8 @@ export async function POST(req: Request) {
     p_body: String(form.get("Body") ?? ""),
   });
   if (error) return new Response("Not filed", { status: 403 });
+  // A reply like C or R lines up an answer; send it now.
+  sendSoon();
   // An empty reply: a person (or AIDE, with them) answers from the inbox.
   return new Response("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>", { headers: { "content-type": "text/xml" } });
 }

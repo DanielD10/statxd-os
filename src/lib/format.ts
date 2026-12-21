@@ -131,6 +131,17 @@ export function when(iso: string, tz: string, now = new Date()) {
   return shortDate(iso, tz);
 }
 
+/** A moment still ahead: "10:20 AM" today, "Tomorrow 8 AM", "Wed 10:00 AM", or a date. */
+export function ahead(iso: string, tz: string, now = new Date()) {
+  const d = new Date(iso);
+  if (d.getTime() <= now.getTime() + 60_000) return "now";
+  const days = daysBetween(todayIn(tz, now), todayIn(tz, d));
+  if (days === 0) return time(d, tz);
+  if (days === 1) return `Tomorrow ${time(d, tz)}`;
+  if (days < 7) return `${d.toLocaleDateString("en-US", { timeZone: tz, weekday: "short" })} ${time(d, tz)}`;
+  return shortDate(iso, tz);
+}
+
 export function age(dob: string | null | undefined, today: string) {
   if (!dob) return null;
   const [y, m, d] = dob.split("-").map(Number);

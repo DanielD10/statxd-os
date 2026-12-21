@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -173,8 +174,10 @@ describe("the chart", () => {
 
   it("gives a vaccine from the soonest-expiring good lot, never an expired one", async () => {
     const flu = (await one("select id, on_hand::float from public.items where workspace_id = $1 and sku = 'VAC-FLU'", [demo.clinic.ws])) as Row;
+    const before = (await q("select id from public.immunizations where contact_id = $1", [patient])).map((r) => r.id);
     await as(demo.clinic.user, () => q("select public.chart_action($1, 'immunization', $2)", [patient, JSON.stringify({ item_id: flu.id, site: "Left deltoid" })]));
-    const shot = await one("select lot from public.immunizations where contact_id = $1 order by given_at desc limit 1", [patient]);
+    // The shot just given (the demo's own shots can be dated later today).
+    const shot = await one("select lot from public.immunizations where contact_id = $1 and not (id = any ($2::uuid[]))", [patient, before]);
     expect(shot.lot).toBe("FLU-A231");
     expect((await one("select on_hand::float from public.items where id = $1", [flu.id])).on_hand).toBe((flu.on_hand as number) - 1);
     // The strep tests: five are in an expired lot and can't be used.
@@ -909,6 +912,223 @@ describe("notes and writing", () => {
     // Anyone can teach the speller a word; only an owner or manager takes one back.
     expect(await as(desk, () => q("delete from public.dictionary_words where workspace_id = $1 and word = 'Okonkwo' returning word", [demo.clinic.ws]))).toEqual([]);
     expect(await as(demo.clinic.user, () => q("delete from public.dictionary_words where workspace_id = $1 and word = 'Okonkwo' returning word", [demo.clinic.ws]))).toEqual([{ word: "Okonkwo" }]);
+  });
+});
+
+describe("collections", () => {
+  const sign = (body: string, secret: string, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
+
+  it("lists who owes what, most urgent first, and only for the people who handle money", async () => {
+    const c = (await as(demo.clinic.user, () => one("select public.collections($1) c", [demo.clinic.ws]))).c as Row;
+    const rows = c.rows as Row[];
+    expect(Number(c.total)).toBeGreaterThan(0);
+    expect(rows.length).toBe(c.accounts);
+    expect((c.buckets as number[]).reduce((a, b) => a + Number(b), 0)).toBeCloseTo(Number(c.total), 2);
+    // The demo's broken promise is at the top of the worklist.
+    expect(rows[0].flag).toBe("broken_promise");
+    expect(rows.map((r) => r.stage)).toEqual(expect.arrayContaining(["agency", "plan", "paused", "promised"]));
+    const staff = (await one("select app.create_auth_user('mat@example.com', 'mat-pass-1234', 'Mat') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'staff')", [demo.clinic.ws, staff]);
+    await expect(as(staff, () => q("select public.collections($1)", [demo.clinic.ws]))).rejects.toThrow(/can't see collections/);
+    await expect(as(demo.restaurant.user, () => q("select public.collections($1)", [demo.clinic.ws]))).rejects.toThrow(/can't see collections/);
+    expect(await as(staff, () => q("select * from public.collection_events where workspace_id = $1", [demo.clinic.ws]))).toEqual([]);
+  });
+
+  it("logs calls, promises, plans and pauses, and keeps the stage true to the money", async () => {
+    const who = (await one("select b.contact_id id, b.balance from app.balances($1) b left join public.collection_accounts a on a.workspace_id = $1 and a.contact_id = b.contact_id where coalesce(a.stage, 'open') = 'open' and b.balance > 40 order by b.balance desc limit 1", [demo.clinic.ws])) as Row;
+    const act = (kind: string, data: Row) => as(demo.clinic.user, () => one("select public.collection_action($1, $2, $3, $4) m", [demo.clinic.ws, who.id, kind, JSON.stringify(data)]));
+    await act("call", { outcome: "talked", note: "Will pay half Friday", by: "Ana" });
+    await expect(act("promise", { amount: Number(who.balance) + 1, on_date: new Date().toISOString().slice(0, 10) })).rejects.toThrow(/more than they owe/);
+    await act("promise", { amount: 20, on_date: new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10) });
+    expect((await one("select stage, promised_amount from public.collection_accounts where workspace_id = $1 and contact_id = $2", [demo.clinic.ws, who.id])).stage).toBe("promised");
+    // Paying what was promised reopens the account on the regular reminders.
+    const bill = (await one("select id from public.invoices where workspace_id = $1 and contact_id = $2 and status = 'open' order by issued_on limit 1", [demo.clinic.ws, who.id])).id;
+    await as(demo.clinic.user, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 20, 'cash')", [demo.clinic.ws, bill]));
+    expect((await one("select stage from public.collection_accounts where workspace_id = $1 and contact_id = $2", [demo.clinic.ws, who.id])).stage).toBe("open");
+    const plan = (await act("plan", { installment: 10, every: "month", starts_on: new Date(Date.now() + 86400_000).toISOString().slice(0, 10) })).m as string;
+    expect(plan).toMatch(/Plan set: \d+ payments/);
+    await expect(act("plan", { installment: 0.5, every: "week", starts_on: new Date(Date.now() + 86400_000).toISOString().slice(0, 10) })).rejects.toThrow(/36 or fewer/);
+    const state = (await as(demo.clinic.user, () => one("select public.collection_account($1, $2) a", [demo.clinic.ws, who.id]))).a as Row;
+    expect(state.plan).toMatchObject({ paid: 0, installment: 10, done: false });
+    expect((state.events as Row[]).map((e) => e.kind)).toEqual(expect.arrayContaining(["plan", "promise", "call", "payment"]));
+    await act("pause", { until: new Date(Date.now() + 10 * 86400_000).toISOString().slice(0, 10), reason: "Hardship" });
+    await act("resume", {});
+    // The history is written only through collection_action.
+    await expect(as(demo.clinic.user, () => q("insert into public.collection_events (workspace_id, contact_id, kind) values ($1, $2, 'note')", [demo.clinic.ws, who.id]))).rejects.toThrow(/permission denied/);
+  });
+
+  it("writes off a balance only for an owner, manager or billing, and never counts it as money in", async () => {
+    const who = (await one("select b.contact_id id, b.balance from app.balances($1) b order by b.balance limit 1", [demo.clinic.ws])) as Row;
+    const desk = (await one("select app.create_auth_user('desk2@example.com', 'desk2-pass-123', 'Desk Two') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'front_desk')", [demo.clinic.ws, desk]);
+    await expect(as(desk, () => q("select public.collection_action($1, $2, 'write_off', '{\"note\":\"small\"}')", [demo.clinic.ws, who.id]))).rejects.toThrow(/Only an owner, manager or billing/);
+    const bill = (await one("select id from public.invoices where workspace_id = $1 and contact_id = $2 and status = 'open' limit 1", [demo.clinic.ws, who.id])).id;
+    await expect(as(desk, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 1, 'write_off')", [demo.clinic.ws, bill]))).rejects.toThrow(/write off/);
+    await expect(as(demo.clinic.user, () => q("select public.collection_action($1, $2, 'write_off', '{}')", [demo.clinic.ws, who.id]))).rejects.toThrow(/Say why/);
+    const before = (await as(demo.clinic.user, () => one("select public.money_report($1, current_date - 1, current_date) r", [demo.clinic.ws]))).r as Row;
+    expect((await as(demo.clinic.user, () => one("select public.collection_action($1, $2, 'write_off', '{\"note\":\"Under $10\"}') m", [demo.clinic.ws, who.id]))).m).toMatch(/written off/);
+    expect(await q("select distinct status from public.invoices where workspace_id = $1 and contact_id = $2 and kind in ('invoice', 'sale') and status <> 'paid'", [demo.clinic.ws, who.id])).toEqual([{ status: "written_off" }]);
+    const after = (await as(demo.clinic.user, () => one("select public.money_report($1, current_date - 1, current_date) r", [demo.clinic.ws]))).r as Row;
+    expect(Number((after.money_in as Row).total)).toBeCloseTo(Number((before.money_in as Row).total), 2);
+    expect(Number((after.written_off as Row).amount)).toBeCloseTo(Number((before.written_off as Row).amount) + Number(who.balance), 2);
+    expect((await one("select stage from public.collection_accounts where workspace_id = $1 and contact_id = $2", [demo.clinic.ws, who.id])).stage).toBe("closed");
+  });
+
+  it("gives each person one pay link that shows a clinic's visits by date only", async () => {
+    const who = (await one("select b.contact_id id, b.balance from app.balances($1) b order by b.balance desc limit 1", [demo.clinic.ws])) as Row;
+    const token = (await as(demo.clinic.user, () => one("select public.pay_link($1, $2) t", [demo.clinic.ws, who.id]))).t as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect((await as(demo.clinic.user, () => one("select public.pay_link($1, $2) t", [demo.clinic.ws, who.id]))).t).toBe(token);
+    const v = (await as(null, () => one("select public.pay_view($1) v", [token]))).v as Row;
+    expect(Number(v.balance)).toBeCloseTo(Number(who.balance), 2);
+    expect(new Set((v.bills as Row[]).map((b) => b.label))).toEqual(new Set(["Visit"]));
+    expect(v.stripe_account).toBeNull();
+    expect((await as(null, () => one("select public.pay_view('AAAAAAAAAAAAAAAAAAAAAAAA') v"))).v).toBeNull();
+    await expect(as(null, () => q("select public.pay_link($1, $2)", [demo.clinic.ws, who.id]))).rejects.toThrow(/permission denied/);
+    await expect(as(demo.restaurant.user, () => q("select public.pay_link($1, $2)", [demo.clinic.ws, who.id]))).rejects.toThrow(/can't make pay links/);
+  });
+
+  it("posts a Stripe payment oldest bill first, once, and only with Stripe's signature", async () => {
+    const secret = "whsec_testsecret0123456789abcdef";
+    await q("insert into app.stripe_secrets (webhook_secret) values ($1) on conflict (id) do update set webhook_secret = excluded.webhook_secret", [secret]);
+    const ws = demo.contractor.ws;
+    await q("insert into public.payment_settings (workspace_id, stripe_account, charges_enabled) values ($1, 'acct_1TestRoofing', true) on conflict (workspace_id) do update set stripe_account = excluded.stripe_account, charges_enabled = true", [ws]);
+    const who = (await one("select b.contact_id id, b.balance, b.bills from app.balances($1) b order by b.bills desc, b.balance desc limit 1", [ws])) as Row;
+    const token = (await as(demo.contractor.user, () => one("select public.pay_link($1, $2) t", [ws, who.id]))).t as string;
+    expect(((await as(null, () => one("select public.pay_view($1) v", [token]))).v as Row).stripe_account).toBe("acct_1TestRoofing");
+    const cents = Math.round(Number(who.balance) * 100);
+    const event = (id: string, account = "acct_1TestRoofing", amount = cents) =>
+      JSON.stringify({ id: `evt_${id}`, type: "checkout.session.completed", account, data: { object: { id: `cs_test_${id}`, payment_status: "paid", amount_total: amount, metadata: { workspace_id: ws, contact_id: who.id, token } } } });
+    const post = (body: string, sig: string) => as(null, () => one("select public.stripe_event($1, $2) r", [body, sig]));
+    const body = event("a1");
+    await expect(post(body, sign(body, "whsec_wrongwrongwrongwrong"))).rejects.toThrow(/Bad signature/);
+    await expect(post(body, sign(body, secret, Math.floor(Date.now() / 1000) - 3600))).rejects.toThrow(/Too old/);
+    const other = event("a2", "acct_1SomeoneElse");
+    await expect(post(other, sign(other, secret))).rejects.toThrow(/Wrong account/);
+    // Someone can't hand-post an "online" payment.
+    const bill = (await one("select id from public.invoices where workspace_id = $1 and contact_id = $2 and status = 'open' limit 1", [ws, who.id])).id;
+    await expect(as(demo.contractor.user, () => q("insert into public.payments (workspace_id, invoice_id, amount, method, ref) values ($1, $2, 1, 'card', 'cs_fake:1')", [ws, bill]))).rejects.toThrow(/card processor/);
+    expect((await post(body, sign(body, secret))).r).toBe("recorded");
+    expect((await post(body, sign(body, secret))).r).toBe("duplicate");
+    const posted = await q("select p.amount, p.ref, i.status from public.payments p join public.invoices i on i.id = p.invoice_id where p.workspace_id = $1 and p.ref like 'cs_test_a1:%' order by p.ref", [ws]);
+    expect(posted.length).toBe(Number(who.bills));
+    expect(posted.reduce((a, p) => a + Number(p.amount), 0)).toBeCloseTo(Number(who.balance), 2);
+    expect(new Set(posted.map((p) => p.status))).toEqual(new Set(["paid"]));
+    expect((await one("select stage from public.collection_accounts where workspace_id = $1 and contact_id = $2", [ws, who.id])).stage).toBe("closed");
+    const ignored = JSON.stringify({ id: "evt_x", type: "payment_intent.created", data: { object: {} } });
+    expect((await post(ignored, sign(ignored, secret))).r).toBe("ignored");
+  });
+});
+
+describe("automatic texts", () => {
+  const dayAt = (days: number, hour: number) => {
+    const d = new Date(Date.now() + days * 86400_000);
+    return `${d.toISOString().slice(0, 10)} ${String(hour).padStart(2, "0")}:00:00 America/Chicago`;
+  };
+
+  it("keeps texts out of quiet hours", async () => {
+    const t = async (at: string) => (await one("select to_char(app.send_time($1::timestamptz, 'America/Chicago', 1200::smallint, 480::smallint) at time zone 'America/Chicago', 'YYYY-MM-DD HH24:MI') t", [at])).t;
+    expect(await t("2027-03-02 12:30:00 America/Chicago")).toBe("2027-03-02 12:30");
+    expect(await t("2027-03-02 21:15:00 America/Chicago")).toBe("2027-03-03 08:00");
+    expect(await t("2027-03-02 06:40:00 America/Chicago")).toBe("2027-03-02 08:00");
+  });
+
+  it("confirms a booking, reminds the day before and the same day, in the person's language, never naming a clinic visit", async () => {
+    const ws = demo.clinic.ws;
+    const staff = (await one("insert into public.staff (workspace_id, name, bookable) values ($1, 'Dr. Test Booker', true) returning id", [ws])).id;
+    const es = (await one("insert into public.contacts (workspace_id, first_name, last_name, phone, lang) values ($1, 'Rosa', 'Treviño', '2105550191', 'es') returning id", [ws])).id;
+    const appt = (await as(demo.clinic.user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Sore throat', $4::timestamptz, $4::timestamptz + interval '20 minutes') returning id", [ws, es, staff, dayAt(3, 15)]))).id;
+    const texts = await q("select kind, body, status from public.outbox where appointment_id = $1 order by kind", [appt]);
+    expect(texts.map((x) => x.kind)).toEqual(["confirm", "reminder", "soon"]);
+    expect(texts[0].body).toMatch(/^Larkspur.*: su cita quedó para el .* a las 3:00 PM\. Responda C/);
+    expect(texts.map((x) => x.body).join(" ")).not.toMatch(/Sore throat/);
+    // Moving it calls the old reminders off and tells them the new time.
+    await as(demo.clinic.user, () => q("update public.appointments set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = $1", [appt]));
+    const after = await q("select kind, status from public.outbox where appointment_id = $1 order by created_at, kind", [appt]);
+    expect(after.filter((x) => x.status === "cancelled").map((x) => x.kind).sort()).toEqual(["confirm", "reminder", "soon"]);
+    expect(after.filter((x) => x.status === "queued").map((x) => x.kind).sort()).toEqual(["moved", "reminder", "soon"]);
+    // Nobody who texted STOP gets texts.
+    await q("update public.contacts set sms_opt_out = true where id = $1", [es]);
+    const appt2 = (await as(demo.clinic.user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Follow-up', $4::timestamptz, $4::timestamptz + interval '20 minutes') returning id", [ws, es, staff, dayAt(6, 10)]))).id;
+    expect(await q("select id from public.outbox where appointment_id = $1", [appt2])).toEqual([]);
+  });
+
+  it("offers a cancelled spot to the waitlist and follows up a no-show", async () => {
+    const ws = demo.wellness.ws;
+    const staff = (await one("insert into public.staff (workspace_id, name, bookable) values ($1, 'Test Trainer', true) returning id", [ws])).id;
+    const svc = (await one("select id from public.services where workspace_id = $1 and active order by name limit 1", [ws])).id;
+    const [a, b] = (await q("select id from public.contacts where workspace_id = $1 and phone is not null and not sms_opt_out order by created_at limit 2", [ws])).map((r) => r.id);
+    const at = dayAt(4, 23);
+    const appt = (await as(demo.wellness.user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, service_id, starts_at, ends_at) values ($1, $2, $3, $4, $5::timestamptz, $5::timestamptz + interval '1 hour') returning id", [ws, a, staff, svc, at]))).id;
+    const confirm = (await one("select body from public.outbox where appointment_id = $1 and kind = 'confirm'", [appt])).body as string;
+    expect(confirm).toMatch(/you're booked for .+ with .+ on .+ at 11:00 PM\. Reply C to confirm/);
+    await as(demo.wellness.user, () => q("insert into public.waitlist (workspace_id, contact_id, service_id, from_on, to_on) values ($1, $2, $3, current_date, current_date + 7)", [ws, b, svc]));
+    await as(demo.wellness.user, () => q("update public.appointments set status = 'cancelled' where id = $1", [appt]));
+    expect((await one("select body from public.outbox where workspace_id = $1 and contact_id = $2 and kind = 'waitlist' order by created_at desc limit 1", [ws, b])).body).toMatch(/an opening came up .* Book it here: \{book\}/);
+    expect((await one("select status from public.waitlist where workspace_id = $1 and contact_id = $2 order by created_at desc limit 1", [ws, b])).status).toBe("offered");
+    const past = (await as(demo.wellness.user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, service_id, starts_at, ends_at, status) values ($1, $2, $3, $4, now() - interval '3 hours', now() - interval '2 hours', 'checked_in') returning id", [ws, a, staff, svc]))).id;
+    await as(demo.wellness.user, () => q("update public.appointments set status = 'no_show' where id = $1", [past]));
+    expect((await one("select body from public.outbox where appointment_id = $1 and kind = 'no_show'", [past])).body).toMatch(/we missed you today/);
+  });
+
+  it("reads replies: C confirms, a plain yes only answers our question, STOP stops everything", async () => {
+    const ws = demo.wellness.ws;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name, phone) values ($1, 'Rey', 'Salinas', '2105550192') returning id", [ws])).id;
+    const staff = (await one("select id from public.staff where workspace_id = $1 and name = 'Test Trainer'", [ws])).id;
+    const appt = (await as(demo.wellness.user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Session', $4::timestamptz, $4::timestamptz + interval '1 hour') returning id", [ws, c, staff, dayAt(2, 23)]))).id;
+    const text = (body: string) => q("insert into public.messages (workspace_id, contact_id, direction, body, channel, status) values ($1, $2, 'in', $3, 'sms', 'received')", [ws, c, body]);
+    await text("Yes");
+    expect((await one("select confirmed_at from public.appointments where id = $1", [appt])).confirmed_at).toBeNull();
+    await text(" c ");
+    expect((await one("select confirmed_at from public.appointments where id = $1", [appt])).confirmed_at).not.toBeNull();
+    expect((await one("select body from public.outbox where contact_id = $1 and kind = 'reply' order by created_at desc limit 1", [c])).body).toMatch(/thanks, you're confirmed for/);
+    expect((await one("select count(*)::int n from public.messages where contact_id = $1 and direction = 'in' and done_at is null and body = ' c '", [c])).n).toBe(0);
+    await text("STOP");
+    expect((await one("select sms_opt_out from public.contacts where id = $1", [c])).sms_opt_out).toBe(true);
+    expect((await one("select count(*)::int n from public.outbox where contact_id = $1 and status = 'queued'", [c])).n).toBe(0);
+    await text("START");
+    expect((await one("select sms_opt_out from public.contacts where id = $1", [c])).sms_opt_out).toBe(false);
+  });
+
+  it("hands what's due to the sender only with StatXD's key, and files what went out", async () => {
+    const admin = (await one("select app.create_auth_user('ops2@statxd.example.com', 'ops2-pass-12345', 'Ops Two') id")).id as string;
+    await q("insert into public.platform_admins (user_id) values ($1)", [admin]);
+    await expect(as(demo.clinic.user, () => q("select public.cron_key_setup()"))).rejects.toThrow(/Only StatXD/);
+    const key = (await as(admin, () => one("select public.cron_key_setup() k"))).k as string;
+    await expect(as(null, () => q("select public.outbox_claim('nope', 10)"))).rejects.toThrow(/Not allowed/);
+    // Something due now in a business with real texting.
+    const ws = demo.contractor.ws;
+    const c = (await one("select id from public.contacts where workspace_id = $1 and phone is not null limit 1", [ws])).id;
+    await q("select app.enqueue($1, $2, null, 'dunning', 'Caliche Roofing: your balance is past due. Pay here: {link}', now() - interval '1 minute', 'test:due', 'AAAAAAAAAAAAAAAAAAAAAAAA')", [ws, c]);
+    const claimed = (await as(null, () => one("select public.outbox_claim($1, 200) r", [key]))).r as Row[];
+    const mine = claimed.find((x) => x.body === "Caliche Roofing: your balance is past due. Pay here: {link}")!;
+    expect(mine).toMatchObject({ kind: "dunning", channel: "sms", link_token: "AAAAAAAAAAAAAAAAAAAAAAAA", workspace: { slug: "caliche-roofing", is_demo: true } });
+    expect((await one("select status from public.outbox where id = $1", [mine.id])).status).toBe("sending");
+    await as(null, () => q("select public.outbox_done($1, $2, 'logged', 'Caliche Roofing: your balance is past due. Pay here: https://x/pay/A', 'Demo')", [key, mine.id]));
+    expect((await one("select status, sent_at is not null s from public.outbox where id = $1", [mine.id]))).toEqual({ status: "logged", s: true });
+    expect((await one("select body from public.messages where contact_id = $1 order by created_at desc limit 1", [c])).body).toMatch(/https:\/\/x\/pay\/A$/);
+    expect((await one("select kind, by_name from public.collection_events where contact_id = $1 order by created_at desc limit 1", [c]))).toEqual({ kind: "reminder", by_name: "StatXD" });
+    // Everyone else's claimed texts go back to waiting.
+    await q("update public.outbox set status = 'queued' where status = 'sending'");
+  });
+
+  it("sends a balance reminder on the day its step is reached, once, and not to someone with a promise", async () => {
+    const ws = demo.wellness.ws;
+    await q("update public.collection_settings set reminders_on = true, steps = '{0,7,30}', started_on = current_date - 60, min_balance = 1 where workspace_id = $1", [ws]);
+    const who = (await one("select b.contact_id id from app.balances($1) b join public.contacts c on c.id = b.contact_id left join public.collection_accounts a on a.workspace_id = $1 and a.contact_id = b.contact_id where c.phone is not null and not c.sms_opt_out and c.lang = 'en' and coalesce(a.stage, 'open') = 'open' limit 1", [ws])).id;
+    await q("update public.invoices set due_on = (now() at time zone 'America/Chicago')::date - 7 where workspace_id = $1 and contact_id = $2 and status = 'open'", [ws, who]);
+    await q("delete from public.outbox where workspace_id = $1 and contact_id = $2 and kind = 'dunning'", [ws, who]);
+    await q("select app.plan_collections($1)", [ws]);
+    await q("select app.plan_collections($1)", [ws]);
+    const due = await q("select body, dedupe from public.outbox where workspace_id = $1 and contact_id = $2 and kind = 'dunning'", [ws, who]);
+    expect(due.length).toBe(1);
+    expect(due[0].dedupe).toMatch(/:7$/);
+    expect(due[0].body).toMatch(/your balance of \$[\d,.]+ is past due\. Pay here: \{link\}$/);
+    // Ten days later than that step, nothing new: a missed step isn't sent late.
+    await q("delete from public.outbox where workspace_id = $1 and contact_id = $2 and kind = 'dunning'", [ws, who]);
+    await q("update public.invoices set due_on = due_on - 10 where workspace_id = $1 and contact_id = $2 and status = 'open'", [ws, who]);
+    await q("select app.plan_collections($1)", [ws]);
+    expect(await q("select id from public.outbox where workspace_id = $1 and contact_id = $2 and kind = 'dunning'", [ws, who])).toEqual([]);
   });
 });
 

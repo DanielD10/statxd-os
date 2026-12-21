@@ -29,7 +29,7 @@ export async function expiringLots({ supabase, ws, today }: Ctx, days = 60) {
 export async function moneyToday({ supabase, ws, today }: Ctx) {
   const { start, end } = dayBounds(today, ws.timezone);
   const [{ data: paid }, { data: issued }] = await Promise.all([
-    supabase.from("payments").select("amount").eq("workspace_id", ws.id).gte("received_at", start.toISOString()).lt("received_at", end.toISOString()),
+    supabase.from("payments").select("amount").eq("workspace_id", ws.id).neq("method", "write_off").gte("received_at", start.toISOString()).lt("received_at", end.toISOString()),
     supabase.from("invoices").select("total").eq("workspace_id", ws.id).neq("kind", "estimate").neq("status", "void").eq("issued_on", today),
   ]);
   return {

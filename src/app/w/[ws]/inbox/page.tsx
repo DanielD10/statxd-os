@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connectPhoneLine, markHandled, postTeam } from "@/lib/act/aide";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Writing, WritingArea } from "@/components/writing";
+import { OutboxList } from "@/components/outbox-list";
 import { ReplyBox } from "@/components/reply-box";
 import { aideReady } from "@/lib/aide/claude";
 import { fullName, when } from "@/lib/format";
@@ -15,12 +16,13 @@ type Msg = { id: string; contact_id: string | null; direction: string; body: str
 
 const VIA: Record<string, string> = { sms: "text", email: "email", web: "website", phone: "call", note: "note" };
 
-export default async function Inbox({ params, searchParams }: { params: Promise<{ ws: string }>; searchParams: Promise<{ c?: string; team?: string }> }) {
+export default async function Inbox({ params, searchParams }: { params: Promise<{ ws: string }>; searchParams: Promise<{ c?: string; team?: string; out?: string }> }) {
   const { ws: slug } = await params;
   const sp = await searchParams;
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, base, role, words } = ctx;
   const team = sp.team === "1";
+  const out = sp.out === "1";
   const [{ data: recent }, { data: posts }, { data: line }] = await Promise.all([
     supabase.from("messages").select("id, contact_id, direction, body, by_aide, channel, status, done_at, created_at").eq("workspace_id", ws.id).not("contact_id", "is", null).order("created_at", { ascending: false }).limit(600),
     team ? supabase.from("team_posts").select("*").eq("workspace_id", ws.id).order("created_at", { ascending: false }).limit(60) : Promise.resolve({ data: null }),
@@ -44,7 +46,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
       return { id, last, waiting: last.direction === "in" && !last.done_at, count: list.length };
     });
   const waiting = rows.filter((r) => r.waiting);
-  const open = sp.c && threads.has(sp.c) ? sp.c : !team ? (waiting[0]?.id ?? rows[0]?.id) : undefined;
+  const open = sp.c && threads.has(sp.c) ? sp.c : !team && !out ? (waiting[0]?.id ?? rows[0]?.id) : undefined;
   const thread = open ? [...threads.get(open)!].reverse() : [];
   const person = open ? who.get(open) : undefined;
   const ready = aideReady();
@@ -61,8 +63,11 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
           </p>
         </div>
         <nav className="actions" aria-label="Inbox">
-          <Link href={`${base}/inbox`} className={`btn small ${team ? "ghost" : ""}`} aria-current={!team ? "page" : undefined}>
+          <Link href={`${base}/inbox`} className={`btn small ${team || out ? "ghost" : ""}`} aria-current={!team && !out ? "page" : undefined}>
             Conversations
+          </Link>
+          <Link href={`${base}/inbox?out=1`} className={`btn small ${out ? "" : "ghost"}`} aria-current={out ? "page" : undefined}>
+            Going out
           </Link>
           <Link href={`${base}/inbox?team=1`} className={`btn small ${team ? "" : "ghost"}`} aria-current={team ? "page" : undefined}>
             Team board
@@ -70,7 +75,9 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
         </nav>
       </div>
 
-      {team ? (
+      {out ? (
+        <OutboxList ctx={ctx} />
+      ) : team ? (
         <div className="cols">
           <section className="section" style={{ minWidth: 0 }}>
             <ActionForm action={postTeam.bind(null, slug)}>
@@ -158,7 +165,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
         </div>
       )}
 
-      {role === "owner" && !team ? (
+      {role === "owner" && !team && !out ? (
         <section className="section" style={{ marginTop: 28 }}>
           <div className="section-head">
             <h2>Texts coming in</h2>

@@ -65,7 +65,7 @@ export function aideTools(ctx: Ctx): ToolRunner {
           has(i, "schedule")
             ? supabase.from("appointments").select("starts_at, status, contact:contacts(first_name, last_name), service:services(name), staff:staff(name)").eq("workspace_id", ws.id).gte("starts_at", start).lt("starts_at", end).order("starts_at")
             : Promise.resolve({ data: [] }),
-          money ? supabase.from("payments").select("amount").eq("workspace_id", ws.id).gte("received_at", start) : Promise.resolve({ data: [] }),
+          money ? supabase.from("payments").select("amount").eq("workspace_id", ws.id).neq("method", "write_off").gte("received_at", start) : Promise.resolve({ data: [] }),
           supabase.rpc("inbox_waiting", { p_ws: ws.id }),
           i === "restaurant"
             ? supabase.from("orders").select("status").eq("workspace_id", ws.id).in("status", ["new", "preparing", "ready"])

@@ -163,11 +163,11 @@ export function AutoRefresh({ seconds }: { seconds: number }) {
 }
 
 /** Shown once: a link to copy (invite links aren't stored anywhere readable). */
-export function CopyLink({ url }: { url: string }) {
+export function CopyLink({ url, label = "Link" }: { url: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="inline">
-      <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
+      <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={label} />
       <button
         type="button"
         className="btn ghost"

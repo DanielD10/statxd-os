@@ -95,6 +95,11 @@ export default async function Money({ params, searchParams }: { params: Promise<
             ) : (
               <p className="empty">Nothing received in this period.</p>
             )}
+            {Number(r.written_off?.amount) > 0 ? (
+              <p className="small quiet" style={{ marginTop: 10 }}>
+                Not counted: {money(r.written_off.amount)} written off ({plural(r.written_off.count, "bill")}), settled without money coming in.
+              </p>
+            ) : null}
           </section>
 
           {taxed ? (

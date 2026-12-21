@@ -119,6 +119,55 @@ the last four digits.
   demos). In a clinic with real patient records, AIDE and patient messaging wait
   for StatXD's own signed business associate agreements (below).
 
+## Notes and writing
+
+- **Spelling and grammar** on every note, message and post: a medical and
+  trade dictionary on top of English, the business's own words (staff,
+  services, stock, the patient in front of you, and anything added with *Add
+  to dictionary*), grammar fixes, and for clinics the Joint Commission
+  do-not-use abbreviations (U, IU, QD, QOD, trailing and missing zeros,
+  MS/MSO4, MgSO4). It runs in the browser; nothing typed is sent to be checked.
+- **Shortcuts**: type `.pe` and a space and it becomes the whole normal exam.
+  `___` marks a blank; the cursor lands on the first and Tab moves to the next.
+  Each business keeps its own in Settings.
+- **Clean up with AIDE**: a proofread of the whole note, shown beside the
+  original to accept or ignore. It never adds or removes facts, and in a clinic
+  it never changes a drug, dose, side, number or negation.
+- **Before you sign**: a visit note shows what a reviewer or payer would look
+  for (history, exam, assessment, a plan for each problem, a follow-up, a code)
+  as it's written.
+
+## Collections
+
+- **The worklist** (`/collections`): everyone who owes, aged 0/30/60/90+, with
+  what to do next on top: promises that slipped, plans that fell behind,
+  accounts past the agency line, and people nobody has reached.
+- **Each account**: its bills, its whole history (reminders, calls, promises,
+  payments, write-offs), and one door for everything done to it: log a call,
+  a promise, a payment plan, a pause, an agency, a write-off (owners, managers
+  and billing only; a write-off settles the bill without counting as money in).
+- **One pay link per person** for everything they owe, texted, printed on a
+  statement with a QR code, or put in reminders. Paying by card goes through
+  Stripe straight into the business's own Stripe account; Stripe's event is
+  checked against its signature inside the database before the payment posts
+  to their bills, oldest first. Card statements say who was paid, never what for.
+- **Reminders** go out on the days the business picks (3 days before, the due
+  date, 7, 14, 30, 45, 60 days late by default), only on the day a step is
+  reached, and stop for a promise, a plan, a pause or an agency. Plans get a
+  reminder the day before and the day each payment is due.
+
+## Automatic texts
+
+One outbox (Inbox, *Going out*) holds every text that goes out on its own, where
+anyone can see it and cancel it first: a confirmation when someone books, a
+reminder the day before and a couple of hours before, *we missed you* after a
+no-show, an opening for the first person on the waitlist when a spot frees up,
+and the collections reminders. Replies work: C confirms (a plain *yes* counts
+only as an answer to our own question), R asks for a new time and waits in the
+inbox for a person, STOP turns texts off for good and START back on. Nothing
+goes out at night, Spanish speakers get Spanish, a clinic's texts never say what
+the visit is for, and a clinic's texts wait for StatXD's texting agreement.
+
 ## Business associate agreements
 
 StatXD records its own BAAs on `/admin`: database (Supabase, Team plan plus
@@ -203,17 +252,23 @@ it, the public can book, order and ask but never read, the money report adds
 up, payroll withholds what Publication 15-T says and stops at the wage bases,
 pay stubs are each person's own, gauge sheets roll up into production and
 flags, signed tickets can't change, AIDE's conversations are private and its
-daily ceiling holds, incoming texts file under the right customer, invites
-work once, demos rebuild. The coding engine, the X12 files, the report
-periods, the ACH file, the tax due dates, the encryption and AIDE's tool loop
-have their own tests.
+daily ceiling holds, incoming texts file under the right customer, each
+business's dictionary and shortcuts stay its own, collections logs every step
+and write-offs never count as money in, a Stripe payment posts only with
+Stripe's signature and only once, bookings line up the right texts (and moving
+or cancelling one calls them off), C, STOP and START replies work, reminders
+go out once on the day they're due, invites work once, demos rebuild. The
+coding engine, the X12 files, the report periods, the ACH file, the tax due
+dates, the encryption, the spelling and grammar check, the sender's rules and
+AIDE's tool loop have their own tests.
 
 After a schema change, `npm run types` regenerates `src/lib/database.types.ts`.
 
 ## Deploying
 
-1. Supabase: apply `supabase/migrations` in order (`0001` to `0014`, then
-   `0090`), then `supabase/cron.sql`. Store the hashes of the setup code and
+1. Supabase: apply `supabase/migrations` in order (`0001` to `0018`, then
+   `0090`), then `supabase/cron.sql` (fill in the site address and sending key
+   first; see step 4). Store the hashes of the setup code and
    the demo password in `app.settings` (`setup_code_hash`,
    `demo_password_hash`, bcrypt via `extensions.crypt`).
 2. Vercel: set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
@@ -223,6 +278,15 @@ After a schema change, `npm run types` regenerates `src/lib/database.types.ts`.
    (and `AIDE_MODEL` to pick a model other than `claude-sonnet-5-5`). For
    messages, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`,
    `RESEND_API_KEY`, `RESEND_FROM`, and `NEXT_PUBLIC_SITE_URL` (the site's
-   address, for the incoming-text webhook).
+   address, for the incoming-text webhook, pay links and Stripe). For card
+   payments, `STRIPE_SECRET_KEY` (StatXD's own Stripe account, with Connect
+   turned on). For automatic texts, `STATXD_CRON_KEY` (step 4).
 3. Open `/setup` once with the setup code to make the admin login, then make
    businesses from `/admin`.
+4. On `/admin`, under *Automatic texts and online payments*: make the sending
+   key and set it as `STATXD_CRON_KEY` (and in `supabase/cron.sql`, which calls
+   `/api/cron/outbox` every five minutes). In Stripe, add a webhook endpoint for
+   `/api/stripe/webhook` listening to events on connected accounts
+   (`checkout.session.completed`, `checkout.session.async_payment_succeeded`)
+   and paste its signing secret on `/admin`. Each business's owner then sets up
+   card payments from Settings, which sends them through Stripe's own sign-up.

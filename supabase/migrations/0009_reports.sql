@@ -18,7 +18,11 @@ begin
   with
   pay as (
     select p.method, sum(p.amount) as amount, count(*) as n from public.payments p
-     where p.workspace_id = p_ws and p.received_at >= t0 and p.received_at < t1 group by p.method),
+     where p.workspace_id = p_ws and p.received_at >= t0 and p.received_at < t1 and p.method <> 'write_off' group by p.method),
+  -- Written off: settled without money coming in.
+  wo as (
+    select coalesce(sum(p.amount), 0) as amount, count(*) as n from public.payments p
+     where p.workspace_id = p_ws and p.received_at >= t0 and p.received_at < t1 and p.method = 'write_off'),
   ins as (
     select coalesce(sum(c.paid), 0) as amount, count(*) as n from public.claims c
      where c.workspace_id = p_ws and c.adjudicated_at >= t0 and c.adjudicated_at < t1 and c.paid > 0),
@@ -32,7 +36,7 @@ begin
     union all
     select date_trunc('month', i.issued_on)::date, i.subtotal,
            coalesce((select sum(l.qty * l.unit_price) from public.invoice_lines l where l.invoice_id = i.id and l.taxable), 0), i.tax
-      from public.invoices i where i.workspace_id = p_ws and i.kind in ('invoice', 'sale') and i.status in ('open', 'paid') and i.issued_on between p_from and p_to),
+      from public.invoices i where i.workspace_id = p_ws and i.kind in ('invoice', 'sale') and i.status in ('open', 'paid', 'written_off') and i.issued_on between p_from and p_to),
   -- Cost of goods: what was used or sold from stock at what it cost, and for a
   -- restaurant, each order's recipes at today's ingredient costs.
   cogs as (
@@ -76,7 +80,7 @@ begin
       union all
       select coalesce(nullif(j.kind, ''), 'Other'), count(distinct j.id), sum(p.amount) from public.payments p
         join public.invoices i on i.id = p.invoice_id join public.jobs j on j.id = i.job_id
-       where p.workspace_id = p_ws and w.industry in ('contractor', 'auto', 'home_services') and p.received_at >= t0 and p.received_at < t1 group by 1
+       where p.workspace_id = p_ws and w.industry in ('contractor', 'auto', 'home_services') and p.method <> 'write_off' and p.received_at >= t0 and p.received_at < t1 group by 1
       union all
       -- A shop: what sold, from its sales.
       select l.description, sum(l.qty), sum(l.qty * l.unit_price) from public.invoice_lines l join public.invoices i on i.id = l.invoice_id
@@ -93,6 +97,7 @@ begin
       'insurance', (select jsonb_build_object('amount', ins.amount, 'count', ins.n) from ins),
       'orders', (select jsonb_build_object('amount', ord.amount, 'count', ord.n) from ord),
       'total', coalesce((select sum(amount) from pay), 0) + (select amount from ins) + (select amount from ord)),
+    'written_off', (select jsonb_build_object('amount', wo.amount, 'count', wo.n) from wo),
     'sales_tax', jsonb_build_object(
       'months', coalesce((select jsonb_agg(jsonb_build_object('month', m.month, 'sales', m.sales, 'taxable', m.taxable, 'tax', m.tax) order by m.month)
                             from (select month, sum(sales) as sales, sum(taxable) as taxable, sum(tax) as tax from tax_rows group by month) m), '[]'),
