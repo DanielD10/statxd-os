@@ -849,6 +849,8 @@ describe("getting people in", () => {
     await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/7 left/);
     for (const k of ["baa_database", "baa_hosting", "baa_vendors", "mfa", "risk_assessment", "policies", "backups"])
       await as(owner, () => q("select public.set_compliance($1, $2, true)", [ws, k]));
+    await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements/);
+    await q("update public.vendor_agreements set status = 'signed', signed_on = current_date where vendor in ('supabase', 'vercel')");
     await as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
     await as(owner, () => q("select public.set_compliance($1, 'mfa', false)", [ws]));
     expect((await one("select phi_enabled from public.workspaces where id = $1", [ws])).phi_enabled).toBe(false);
@@ -878,4 +880,26 @@ describe("getting people in", () => {
     const c = await one("select count(*)::int n from public.contacts where workspace_id = $1", [demo.clinic.ws]);
     expect(c.n).toBeGreaterThan(200);
   }, 60_000);
+});
+
+describe("StatXD's business associate agreements", () => {
+  it("keeps real patient data off until the database and hosting agreements are signed", async () => {
+    await q("update public.vendor_agreements set status = 'needed', signed_on = null");
+    const admin = (await one("select app.create_auth_user('ops@statxd.example.com', 'ops-pass-12345', 'Ops') id")).id as string;
+    await q("insert into public.platform_admins (user_id) values ($1)", [admin]);
+    const owner = (await one("select app.create_auth_user('dr@realclinic.example.com', 'real-pass-123', 'Dr') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Real Clinic', 'real-clinic', 'clinic') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'owner')", [ws, owner]);
+    for (const k of (await q("select unnest(app.compliance_keys()) k")).map((r) => r.k)) await as(owner, () => q("select public.set_compliance($1, $2, true)", [ws, k]));
+    await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements with its database and hosting/);
+    await expect(as(owner, () => q("select public.set_vendor_agreement('supabase', 'signed', current_date, '')"))).rejects.toThrow(/Only StatXD/);
+    expect(await as(owner, () => q("select * from public.vendor_agreements"))).toEqual([]);
+    await as(admin, () => q("select public.set_vendor_agreement('supabase', 'signed', current_date, 'Team + HIPAA add-on')"));
+    await as(admin, () => q("select public.set_vendor_agreement('vercel', 'signed', current_date, '')"));
+    await as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
+    expect((await as(owner, () => one("select public.baa_ready() r"))).r).toMatchObject({ database: true, hosting: true, ai: false, texting: false });
+    // Taking an agreement back switches every clinic's real data off.
+    await as(admin, () => q("select public.set_vendor_agreement('vercel', 'requested', null, 'renewing')"));
+    expect((await one("select phi_enabled from public.workspaces where id = $1", [ws])).phi_enabled).toBe(false);
+  });
 });

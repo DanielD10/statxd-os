@@ -8,10 +8,20 @@ export type Sent = { status: "sent" | "logged" | "failed"; note: string };
  * connected; otherwise it's kept in the conversation and says so. Patients
  * are only messaged through services that sign a HIPAA agreement.
  */
-export async function deliver(ws: Workspace, to: { phone: string | null; email: string | null }, channel: "sms" | "email", body: string, fetcher: typeof fetch = fetch): Promise<Sent> {
+export async function deliver(
+  ws: Workspace,
+  to: { phone: string | null; email: string | null },
+  channel: "sms" | "email",
+  body: string,
+  signed: { texting: boolean; email: boolean },
+  fetcher: typeof fetch = fetch,
+): Promise<Sent> {
   if (ws.is_demo) return { status: "logged", note: "Saved. The demo doesn't send real texts or emails." };
-  if (ws.industry === "clinic" && !(ws.phi_enabled && process.env.MESSAGING_BAA === "yes"))
-    return { status: "logged", note: "Saved. Patient messages go out once a HIPAA-ready texting and email service is connected." };
+  if (ws.industry === "clinic") {
+    if (!ws.phi_enabled) return { status: "logged", note: "Saved. Patient messages go out once the practice switches on real patient data." };
+    if (channel === "sms" && !signed.texting) return { status: "logged", note: "Saved. Patient texts go out once StatXD's texting agreement (BAA) is signed." };
+    if (channel === "email") return { status: "logged", note: "Saved. Patient email goes out once a HIPAA email service (Paubox) is connected." };
+  }
   try {
     if (channel === "email") {
       const key = process.env.RESEND_API_KEY;

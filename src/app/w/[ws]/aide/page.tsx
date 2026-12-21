@@ -3,6 +3,7 @@ import { clearAide } from "@/lib/act/aide";
 import { AideChat, type AideMessage } from "@/components/aide-chat";
 import { ActionButton } from "@/components/forms";
 import { aideReady } from "@/lib/aide/claude";
+import { agreements, aiAllowed } from "@/lib/baa";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 
@@ -26,7 +27,7 @@ export default async function Aide({ params }: { params: Promise<{ ws: string }>
     "Who owes us money, and how late is it?",
     ...(lead ? ["When's the next payday, and what will it cost?"] : []),
   ].slice(0, 6);
-  const ready = aideReady() && !(i === "clinic" && ws.phi_enabled && process.env.AIDE_BAA !== "yes");
+  const ready = aideReady() && aiAllowed(ws, await agreements(supabase));
 
   return (
     <>
@@ -49,7 +50,7 @@ export default async function Aide({ params }: { params: Promise<{ ws: string }>
         </p>
       ) : !ready ? (
         <p className="notice">
-          <strong>AIDE is paused for this clinic.</strong> Real patient records are in, so it waits for a signed HIPAA agreement with the AI provider.
+          <strong>AIDE is paused for this clinic.</strong> Real patient records are in, so it waits for StatXD&rsquo;s agreement (BAA) with its AI provider to be signed.
         </p>
       ) : null}
       <AideChat slug={slug} initial={initial} starters={starters} ready={ready} />

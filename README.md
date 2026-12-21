@@ -117,7 +117,19 @@ the last four digits.
   edit and send, and writes a short morning briefing on Today for the team.
 - **Limits.** Each workspace has a daily ceiling on AI calls (lower for the
   demos). In a clinic with real patient records, AIDE and patient messaging wait
-  for signed HIPAA agreements (`AIDE_BAA`, `MESSAGING_BAA`).
+  for StatXD's own signed business associate agreements (below).
+
+## Business associate agreements
+
+StatXD records its own BAAs on `/admin`: database (Supabase, Team plan plus
+the HIPAA add-on), hosting (Vercel's HIPAA add-on), AI (Anthropic's
+HIPAA-ready API), texting (Twilio Security or Enterprise Edition) and email
+(Paubox; Resend doesn't sign one). The database enforces them: no clinic can
+switch on real patient data until the database and hosting agreements are
+marked signed (and marking either unsigned switches every clinic back off);
+AIDE won't read a live clinic's records without the AI agreement; patient
+texts are held until the texting agreement is signed. Clinics then sign a BAA
+with StatXD.
 
 ## How it's built
 

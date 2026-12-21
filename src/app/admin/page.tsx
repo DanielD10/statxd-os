@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { newWorkspace } from "@/app/actions/auth";
+import { setAgreement } from "@/lib/act/admin";
 import { ActionForm, Submit } from "@/components/forms";
 import { dateYear } from "@/lib/format";
 import { INDUSTRY, ROLE_LABEL, type Industry } from "@/lib/industry";
@@ -17,10 +18,19 @@ export default async function Admin() {
   const { data: pa } = await supabase.from("platform_admins").select("user_id").maybeSingle();
   if (!pa) notFound();
 
-  const [{ data: workspaces }, { data: invites }] = await Promise.all([
+  const [{ data: workspaces }, { data: invites }, { data: baas }] = await Promise.all([
     supabase.from("workspaces").select("id, name, slug, industry, is_demo, phi_enabled, created_at").order("is_demo").order("created_at", { ascending: false }),
     supabase.from("invitations").select("id, email, role, expires_at, accepted_at, workspace_id, created_at").order("created_at", { ascending: false }).limit(40),
+    supabase.from("vendor_agreements").select("*"),
   ]);
+  const ORDER = ["supabase", "vercel", "anthropic", "twilio", "paubox"];
+  const VENDOR: Record<string, { name: string; what: string; how: string }> = {
+    supabase: { name: "Supabase", what: "The database", how: "Team plan plus the paid HIPAA add-on, requested from the dashboard; projects marked High Compliance." },
+    vercel: { name: "Vercel", what: "Hosting", how: "HIPAA BAA add-on, self-serve under Settings, Billing on the Pro plan." },
+    anthropic: { name: "Anthropic", what: "AIDE", how: "HIPAA-ready API organization, set up through Anthropic sales." },
+    twilio: { name: "Twilio", what: "Patient texts", how: "Security or Enterprise Edition, through Twilio sales." },
+    paubox: { name: "Paubox", what: "Patient email", how: "Email API; the BAA comes with every plan, signed at checkout." },
+  };
   const nameOf = new Map((workspaces ?? []).map((w) => [w.id, w.name]));
   const now = new Date().toISOString();
 
@@ -140,6 +150,59 @@ export default async function Admin() {
             </section>
           </aside>
         </div>
+
+        <section className="section" style={{ marginTop: 34 }}>
+          <div className="section-head">
+            <h2>StatXD&rsquo;s business associate agreements</h2>
+            <span className="aside">
+              {(baas ?? []).filter((b) => b.status === "signed").length} of {ORDER.length} signed
+            </span>
+          </div>
+          <p className="small quiet" style={{ marginBottom: 10 }}>
+            No clinic can switch on real patient data until the database and hosting agreements are signed. AIDE stays off live patient records without the AI agreement, and patient
+            texts wait for the texting one.
+          </p>
+          <ul className="lines">
+            {ORDER.map((v) => {
+              const b = (baas ?? []).find((x) => x.vendor === v);
+              const info = VENDOR[v];
+              return (
+                <li key={v} style={{ display: "block" }}>
+                  <details className="fold" style={{ margin: 0 }}>
+                    <summary style={{ margin: 0 }}>
+                      {info.name}, {info.what.toLowerCase()}{" "}
+                      <span className={`tag ${b?.status === "signed" ? "ok" : b?.status === "requested" ? "wait" : ""}`}>
+                        {b?.status === "signed" ? `signed ${b.signed_on ?? ""}` : b?.status ?? "needed"}
+                      </span>
+                    </summary>
+                    <p className="small quiet" style={{ margin: "6px 0 8px" }}>
+                      {info.how}
+                    </p>
+                    <ActionForm action={setAgreement.bind(null, v)} className="form inline" reset={false}>
+                      <label className="field">
+                        Status
+                        <select name="status" defaultValue={b?.status ?? "needed"}>
+                          <option value="needed">Needed</option>
+                          <option value="requested">Requested</option>
+                          <option value="signed">Signed</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        Signed on
+                        <input type="date" name="signed_on" defaultValue={b?.signed_on ?? ""} />
+                      </label>
+                      <label className="field">
+                        Note
+                        <input name="note" defaultValue={b?.note ?? ""} maxLength={500} />
+                      </label>
+                      <Submit className="btn ghost small">Save</Submit>
+                    </ActionForm>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </main>
     </div>
   );

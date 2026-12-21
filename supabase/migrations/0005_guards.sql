@@ -25,7 +25,9 @@ begin
     raise exception 'The demo keeps its name, web address and privacy settings';
   end if;
   if (new.compliance is distinct from old.compliance or new.phi_enabled is distinct from old.phi_enabled)
-     and not app.has_role(old.id, '{owner}') then
+     and not app.has_role(old.id, '{owner}')
+     -- StatXD itself may switch real patient data off (never on), when one of its own agreements lapses.
+     and not (app.is_platform_admin() and not new.phi_enabled and new.compliance is not distinct from old.compliance) then
     raise exception 'Only the owner can change compliance settings';
   end if;
   if new.phi_enabled and not old.phi_enabled then

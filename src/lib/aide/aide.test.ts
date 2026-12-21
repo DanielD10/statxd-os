@@ -99,8 +99,10 @@ describe("sending what someone wrote", () => {
   it("never sends from a demo, and keeps patients off services without a HIPAA agreement", async () => {
     const { deliver } = await import("./deliver");
     const f = vi.fn();
-    expect((await deliver(ws({ is_demo: true }), { phone: "2105550100", email: null }, "sms", "hi", f as never)).status).toBe("logged");
-    expect((await deliver(ws({ industry: "clinic", phi_enabled: true }), { phone: "2105550100", email: null }, "sms", "hi", f as never)).note).toMatch(/HIPAA/);
+    const none = { texting: false, email: false };
+    expect((await deliver(ws({ is_demo: true }), { phone: "2105550100", email: null }, "sms", "hi", none, f as never)).status).toBe("logged");
+    expect((await deliver(ws({ industry: "clinic", phi_enabled: true }), { phone: "2105550100", email: null }, "sms", "hi", none, f as never)).note).toMatch(/BAA/);
+    expect((await deliver(ws({ industry: "clinic", phi_enabled: false }), { phone: "2105550100", email: null }, "sms", "hi", { texting: true, email: true }, f as never)).status).toBe("logged");
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -110,7 +112,7 @@ describe("sending what someone wrote", () => {
     vi.stubEnv("TWILIO_AUTH_TOKEN", "tok");
     vi.stubEnv("TWILIO_FROM", "+12105550199");
     const f = vi.fn(async () => new Response("{}", { status: 201 }));
-    const r = await deliver(ws(), { phone: "2105550100", email: null }, "sms", "On our way", f as never);
+    const r = await deliver(ws(), { phone: "2105550100", email: null }, "sms", "On our way", { texting: false, email: false }, f as never);
     expect(r).toEqual({ status: "sent", note: "Texted." });
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("/Accounts/AC1/Messages.json");

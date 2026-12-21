@@ -1,6 +1,7 @@
 import { aideReady, claude, type Turn } from "@/lib/aide/claude";
 import { converse } from "@/lib/aide/converse";
 import { aideSystem, aideTools } from "@/lib/aide/tools";
+import { agreements, aiAllowed } from "@/lib/baa";
 import { loadWorkspace } from "@/lib/workspace";
 
 export const maxDuration = 60;
@@ -13,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ ws: str
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, user } = ctx;
   if (!aideReady()) return say(503, "AIDE isn't switched on yet: add ANTHROPIC_API_KEY on the server.");
-  if (ws.industry === "clinic" && ws.phi_enabled && process.env.AIDE_BAA !== "yes") return say(403, "With real patient records in, AIDE waits for a HIPAA agreement with the AI provider (set AIDE_BAA once it's signed).");
+  if (!aiAllowed(ws, await agreements(supabase))) return say(403, "With real patient records in, AIDE waits for StatXD's AI agreement (BAA) to be signed.");
   const body = (await req.json().catch(() => ({}))) as { message?: string };
   const message = String(body.message ?? "").trim().slice(0, 4000);
   if (!message) return say(400, "Ask AIDE something.");

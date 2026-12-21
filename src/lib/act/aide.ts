@@ -6,6 +6,7 @@ import { LEADS, run } from "@/lib/act/run";
 import { aideReady, claude, textOf } from "@/lib/aide/claude";
 import type { Proposal } from "@/lib/aide/converse";
 import { deliver } from "@/lib/aide/deliver";
+import { agreements, aiAllowed } from "@/lib/baa";
 import { aideSystem, aideTools } from "@/lib/aide/tools";
 import { loadWorkspace } from "@/lib/workspace";
 
@@ -14,7 +15,7 @@ async function sendTo(slug: string, contactId: string, body: string, channel: "s
   const { supabase, ws } = await loadWorkspace(slug);
   const { data: c } = await supabase.from("contacts").select("phone, email").eq("id", contactId).eq("workspace_id", ws.id).single();
   if (!c) throw new Error("That person isn't in this business.");
-  const sent = await deliver(ws, c, channel, body);
+  const sent = await deliver(ws, c, channel, body, await agreements(supabase));
   must(await supabase.from("messages").insert({ workspace_id: ws.id, contact_id: contactId, direction: "out", body, channel, status: sent.status === "sent" ? "sent" : sent.status === "failed" ? "failed" : "logged" }));
   await supabase.rpc("inbox_done", { p_ws: ws.id, p_contact: contactId });
   return sent.note;
@@ -63,6 +64,7 @@ export async function draftReply(slug: string, contactId: string): Promise<{ dra
     const ctx = await loadWorkspace(slug);
     const { supabase, ws } = ctx;
     if (!aideReady()) return { error: "AIDE isn't switched on yet: add ANTHROPIC_API_KEY on the server." };
+    if (!aiAllowed(ws, await agreements(supabase))) return { error: "AIDE waits for StatXD's AI agreement (BAA) before it reads real patient messages." };
     if (!(await supabase.rpc("aide_take", { p_ws: ws.id })).data) return { error: "AIDE has hit today's limit for this business. It resets tomorrow." };
     const [{ data: c }, { data: msgs }, { data: services }] = await Promise.all([
       supabase.from("contacts").select("first_name, last_name, lang").eq("id", contactId).eq("workspace_id", ws.id).single(),
@@ -98,6 +100,7 @@ export async function writeBrief(slug: string): Promise<Result> {
   return run(slug, async (ctx) => {
     const { supabase, ws, today } = ctx;
     if (!aideReady()) throw new Error("AIDE isn't switched on yet: add ANTHROPIC_API_KEY on the server.");
+    if (!aiAllowed(ws, await agreements(supabase))) throw new Error("AIDE waits for StatXD's AI agreement (BAA) before it reads real patient records.");
     if (!(await supabase.rpc("aide_take", { p_ws: ws.id })).data) throw new Error("AIDE has hit today's limit for this business. It resets tomorrow.");
     const facts = await aideTools(ctx).run("today", {});
     const reply = await claude()({

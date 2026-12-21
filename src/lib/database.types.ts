@@ -2860,6 +2860,37 @@ export type Database = {
           { foreignKeyName: "time_off_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      vendor_agreements: {
+        Row: {
+          vendor: string;
+          covers: string;
+          status: string;
+          signed_on: string | null;
+          note: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          vendor: string;
+          covers: string;
+          status?: string;
+          signed_on?: string | null;
+          note?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          vendor?: string;
+          covers?: string;
+          status?: string;
+          signed_on?: string | null;
+          note?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+        ];
+      };
       vitals: {
         Row: {
           id: string;
@@ -3090,6 +3121,7 @@ export type Database = {
     Functions: {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
       aide_take: { Args: { p_ws: string; p_calls?: number }; Returns: boolean };
+      baa_ready: { Args: never; Returns: Json };
       batch_file: { Args: { p_batch: string; p_file: string }; Returns: undefined };
       bill_self_pay: { Args: { p_encounter: string; p_codes: string[] }; Returns: string };
       billing_counts: { Args: { p_ws: string }; Returns: Json };
@@ -3143,6 +3175,7 @@ export type Database = {
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
+      set_vendor_agreement: { Args: { p_vendor: string; p_status: string; p_signed_on: string; p_note: string }; Returns: undefined };
       setup_open: { Args: never; Returns: boolean };
       storefront: { Args: { p_slug: string }; Returns: Json };
       ticket_action: { Args: { p_ticket: string; p_kind: string; p_data?: Json }; Returns: string };
