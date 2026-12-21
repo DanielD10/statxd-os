@@ -508,6 +508,7 @@ export type Database = {
           city: string | null;
           state: string | null;
           zip: string | null;
+          prior_visit_on: string | null;
         };
         Insert: {
           id?: string;
@@ -527,6 +528,7 @@ export type Database = {
           city?: string | null;
           state?: string | null;
           zip?: string | null;
+          prior_visit_on?: string | null;
         };
         Update: {
           id?: string;
@@ -546,6 +548,7 @@ export type Database = {
           city?: string | null;
           state?: string | null;
           zip?: string | null;
+          prior_visit_on?: string | null;
         };
         Relationships: [
           { foreignKeyName: "contacts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },

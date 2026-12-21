@@ -14,7 +14,18 @@ alter table public.contacts
   add column sex text check (sex is null or sex in ('F', 'M', 'U')),
   add column city text check (city is null or length(city) <= 60),
   add column state text check (state is null or state ~ '^[A-Z]{2}$'),
-  add column zip text check (zip is null or zip ~ '^[0-9]{5}(-[0-9]{4})?$');
+  add column zip text check (zip is null or zip ~ '^[0-9]{5}(-[0-9]{4})?$'),
+  -- The last visit before the practice moved to StatXD, from the old system:
+  -- it decides whether the next visit is billed as a new or established patient.
+  add column prior_visit_on date;
+
+-- New patient, for billing: no visit with the practice in the three years before this one.
+create or replace function app.is_new_patient(p_contact uuid, p_at timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (select 1 from public.encounters x where x.contact_id = p_contact and x.status = 'signed'
+                        and x.started_at < p_at and x.started_at > p_at - interval '3 years')
+     and coalesce((select c.prior_visit_on from public.contacts c where c.id = p_contact), '1900-01-01') <= (p_at - interval '3 years')::date
+$$;
 
 alter table public.staff
   add column npi text check (npi is null or npi ~ '^[12][0-9]{9}$'),
@@ -312,6 +323,8 @@ begin
     end if;
     if coalesce(pol.member_id, '') = '' then
       issues := issues || jsonb_build_object('level', 'error', 'area', 'insurance', 'message', 'The member ID is missing from the patient''s insurance.');
+    elsif py.kind = 'medicare' and upper(replace(pol.member_id, '-', '')) !~ '^[1-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9][0-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9][0-9][AC-HJKMNP-RT-Y]{2}[0-9]{2}$' then
+      issues := issues || jsonb_build_object('level', 'error', 'area', 'insurance', 'message', 'That isn''t a Medicare member ID (MBI): 11 characters like 1EG4-TE5-MK73, from the red, white and blue card.');
     end if;
     if pol.eligibility = 'inactive' then
       issues := issues || jsonb_build_object('level', 'error', 'area', 'insurance', 'message', 'Coverage was inactive at the last check. Check eligibility again before sending.');
@@ -464,9 +477,7 @@ begin
     'note', (select to_jsonb(n) - 'workspace_id' from public.clinical_notes n where n.encounter_id = e.id),
     'patient', jsonb_build_object('id', pt.id, 'name', trim(pt.first_name || ' ' || pt.last_name), 'dob', pt.dob, 'sex', pt.sex,
                                   'age', case when pt.dob is null then null else extract(year from age(dos, pt.dob))::integer end,
-                                  -- New to the practice: no signed visit in the three years before this one.
-                                  'new_patient', not exists (select 1 from public.encounters x where x.contact_id = e.contact_id and x.id <> e.id and x.status = 'signed'
-                                                                and x.started_at < e.started_at and x.started_at > e.started_at - interval '3 years')),
+                                  'new_patient', app.is_new_patient(e.contact_id, e.started_at)),
     'problems', coalesce((select jsonb_agg(jsonb_build_object('icd10', p.icd10, 'description', p.description, 'status', p.status)) from public.problems p where p.contact_id = e.contact_id), '[]'),
     'medications', coalesce((select jsonb_agg(jsonb_build_object('name', m.name, 'dose', m.dose, 'status', m.status)) from public.medications m where m.contact_id = e.contact_id), '[]'),
     'immunizations', coalesce((select jsonb_agg(jsonb_build_object('vaccine', i.vaccine, 'sku', it.sku)) from public.immunizations i left join public.items it on it.id = i.item_id

@@ -22,7 +22,8 @@ declare
     ['69210', 'Earwax removal', '110', '50'], ['96127', 'Brief behavioral health screen', '25', '5'], ['96372', 'Injection into muscle or under the skin', '45', '15'],
     ['20610', 'Joint injection, large joint', '175', '65'], ['J1030', 'Methylprednisolone 40 mg', '25', '4'],
     ['90656', 'Flu vaccine, trivalent, preservative-free', '45', '22'], ['90715', 'Tdap vaccine', '85', '40'],
-    ['90471', 'Vaccine given, first', '35', '22'], ['90472', 'Vaccine given, each more', '25', '12'], ['G0008', 'Flu vaccine given (Medicare)', '35', '33']];
+    ['90471', 'Vaccine given, first', '35', '22'], ['90472', 'Vaccine given, each more', '25', '12'], ['G0008', 'Flu vaccine given (Medicare)', '35', '33'],
+    ['G2211', 'Ongoing care of a chronic condition (Medicare add-on)', '25', '16']];
   -- name, electronic payer ID, kind, filing limit in days, copay, coinsurance %, deductible, rate multiple
   payers text[][] := array[
     ['Blue Cross Blue Shield of Texas', '84980', 'commercial', '95', '25', '20', '1500', '1.30'],
@@ -68,6 +69,8 @@ begin
     foreach f slice 1 in array fees loop
       -- Medicare doesn't pay for routine physicals; it pays the wellness visit instead.
       continue when py[3] = 'medicare' and f[1] ~ '^993[89]';
+      -- Only Medicare pays its add-on for ongoing care.
+      continue when py[3] <> 'medicare' and f[1] = 'G2211';
       insert into public.payer_rates (workspace_id, payer_id, code, allowed) values (ws, pid, f[1], round(f[4]::numeric * py[8]::numeric, 2));
     end loop;
   end loop;
@@ -80,7 +83,7 @@ end $$;
 -- answers the app's coding engine gives for these notes.
 create or replace function app.demo_coding(p_enc uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare e public.encounters; dx text; kind text; age integer; newpt boolean; tele boolean; em text; dxs text[]; lines jsonb; tz text;
+declare e public.encounters; dx text; kind text; age integer; newpt boolean; tele boolean; em text; dxs text[]; lines jsonb; tz text; preventive boolean;
 begin
   select * into e from public.encounters where id = p_enc;
   select w.timezone into tz from public.workspaces w where w.id = e.workspace_id;
@@ -88,14 +91,16 @@ begin
   select coalesce(py.kind, 'commercial') into kind from public.insurance_policies p left join public.payers py on py.id = p.payer_id
    where p.contact_id = e.contact_id and p.active order by p.id limit 1;
   select extract(year from age((e.started_at at time zone tz)::date, ct.dob))::integer into age from public.contacts ct where ct.id = e.contact_id;
-  newpt := e.visit_type = 'New patient visit';
+  newpt := app.is_new_patient(e.contact_id, e.started_at);
   tele := e.visit_type = 'Telehealth visit';
-  if e.visit_type = 'Annual physical' or (newpt and dx = 'Z00.00') then
+  preventive := e.visit_type = 'Annual physical' or dx = 'Z00.00';
+  if preventive then
     em := case when kind = 'medicare' then case when newpt then 'G0438' else 'G0439' end
                else case when newpt then '9938' else '9939' end || case when age < 40 then '5' when age < 65 then '6' else '7' end end;
     dxs := array['Z00.00'];
   else
-    em := case when newpt then '99203' else '99213' end;
+    -- A viral cold is a self-limited problem with over-the-counter care: straightforward. The rest are low complexity.
+    em := case when newpt then '9920' else '9921' end || case when dx = 'J06.9' then '2' else '3' end;
     dxs := array[dx];
   end if;
   lines := jsonb_build_array(jsonb_build_object('code', em, 'modifiers', case when tele and kind <> 'medicare' then '["95"]'::jsonb else '[]'::jsonb end, 'pointers', '[1]'::jsonb));
@@ -103,8 +108,12 @@ begin
     if dx = 'J02.0' then lines := lines || jsonb_build_object('code', '87880', 'modifiers', '["QW"]'::jsonb, 'pointers', '[1]'::jsonb); end if;
     if dx = 'N30.00' then lines := lines || jsonb_build_object('code', '81002', 'modifiers', '[]'::jsonb, 'pointers', '[1]'::jsonb); end if;
     -- Labs drawn or run in the office at a follow-up (a new patient's labs are ordered for later).
-    if dx = 'E11.9' and not newpt then lines := lines || jsonb_build_object('code', '83036', 'modifiers', '["QW"]'::jsonb, 'pointers', '[1]'::jsonb); end if;
-    if dx in ('I10', 'E03.9') and not newpt then lines := lines || jsonb_build_object('code', '36415', 'modifiers', '[]'::jsonb, 'pointers', '[1]'::jsonb); end if;
+    if dx = 'E11.9' and e.visit_type <> 'New patient visit' then lines := lines || jsonb_build_object('code', '83036', 'modifiers', '["QW"]'::jsonb, 'pointers', '[1]'::jsonb); end if;
+    if dx in ('I10', 'E03.9') and e.visit_type <> 'New patient visit' then lines := lines || jsonb_build_object('code', '36415', 'modifiers', '[]'::jsonb, 'pointers', '[1]'::jsonb); end if;
+  end if;
+  -- Medicare's add-on for being the patient's ongoing care for a chronic condition.
+  if kind = 'medicare' and not newpt and not preventive and dx in ('I10', 'E11.9', 'E78.5', 'E03.9', 'J45.20') then
+    lines := lines || jsonb_build_object('code', 'G2211', 'modifiers', '[]'::jsonb, 'pointers', '[1]'::jsonb);
   end if;
   return jsonb_build_object('pos', case when tele then '10' else '11' end, 'diagnoses', to_jsonb(dxs), 'lines', lines);
 end $$;
@@ -150,6 +159,11 @@ declare
 begin
   select * into w from public.workspaces where id = ws;
   today := (now() at time zone w.timezone)::date;
+  -- The practice saw its patients before it moved to StatXD; only the ones
+  -- booked as new patients are new. (Their old visits aren't in the system.)
+  update public.contacts c set prior_visit_on = today - (200 + abs(hashtext(c.id::text)) % 700)
+   where c.workspace_id = ws and not exists (select 1 from public.appointments a join public.services s on s.id = a.service_id
+                                              where a.contact_id = c.id and s.name = 'New patient visit');
   for r in
     select e.id, e.contact_id, e.provider_id, e.started_at, (e.started_at at time zone w.timezone)::date as dos, pol.id as pol_id, pol.payer_id
       from public.encounters e

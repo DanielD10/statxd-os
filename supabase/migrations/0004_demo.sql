@@ -143,7 +143,7 @@ end $$;
 -- condition, telehealth has no vitals, a flu shot comes out of the right lot.
 create or replace function app.demo_visit(p_appt uuid, p_open boolean)
 returns void language plpgsql security definer set search_path = '' as $$
-declare a record; prob text; plabel text; k text; nt text[]; obj text; e uuid; flu public.items; v_lot uuid;
+declare a record; prob text; plabel text; k text; nt text[]; obj text; e uuid; flu public.items; v_lot uuid; med text;
 begin
   select ap.*, s.name as svc into a from public.appointments ap join public.services s on s.id = ap.service_id where ap.id = p_appt;
   if a.id is null or exists (select 1 from public.encounters x where x.appointment_id = p_appt) then return; end if;
@@ -164,8 +164,10 @@ begin
     else (array['strep', 'uri', 'uti', 'back', 'uri'])[1 + floor(random() * 5)::int] end;
   nt := app.note_tpl(k);
   if k = 'new' and prob is not null then
+    select m.name || ' ' || m.dose into med from public.medications m where m.contact_id = a.contact_id and m.status = 'active' order by m.started_on limit 1;
     nt[2] := nt[2] || ' History of ' || lower(plabel) || ', on treatment.';
     nt[4] := 'Establishing care. ' || plabel || ', stable on current medication.';
+    nt[5] := case when med is null then nt[5] else 'Continue ' || med || '. ' || nt[5] end;
     nt[6] := prob;
     nt[7] := plabel;
   end if;
@@ -259,11 +261,20 @@ create or replace function app.note_tpl(k text) returns text[] language sql immu
   end
 $$;
 
+-- A Medicare member ID in the real format (11 characters, no S, L, O, I, B or Z), made up.
+create or replace function app.demo_mbi(n bigint) returns text language sql immutable as $$
+  with a as (select 'ACDEFGHJKMNPQRTUVWXY'::text as l, 'ACDEFGHJKMNPQRTUVWXY0123456789'::text as an)
+  select (1 + n % 9)::text || substr(l, 1 + (n / 9 % 20)::int, 1) || substr(an, 1 + (n / 7 % 30)::int, 1) || (n / 11 % 10)::text
+      || substr(l, 1 + (n / 13 % 20)::int, 1) || substr(an, 1 + (n / 17 % 30)::int, 1) || (n / 19 % 10)::text
+      || substr(l, 1 + (n / 23 % 20)::int, 1) || substr(l, 1 + (n / 29 % 20)::int, 1) || lpad((n / 31 % 100)::text, 2, '0')
+    from a
+$$;
+
 create or replace function app.seed_clinic(ws uuid, people uuid[])
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   ruiz uuid; bennett uuid; cole uuid; sup1 uuid; sup2 uuid; flu uuid; tdap uuid; strep uuid; v_lot uuid; p uuid; i integer; e uuid; a record; today date := current_date;
-  w public.workspaces; prob text; plabel text; k text; nt text[]; obj text; open_note boolean; last2 uuid[]; d date;
+  w public.workspaces; prob text; plabel text; k text; nt text[]; obj text; open_note boolean; last2 uuid[]; d date; yrs integer; h bigint; mk integer;
   meds text[][] := array[['Lisinopril', '10 mg', 'once daily', 'I10', 'Hypertension'], ['Metformin', '500 mg', 'twice daily', 'E11.9', 'Type 2 diabetes'],
                          ['Atorvastatin', '20 mg', 'nightly', 'E78.5', 'Hyperlipidemia'], ['Levothyroxine', '50 mcg', 'once daily', 'E03.9', 'Hypothyroidism'],
                          ['Albuterol inhaler', '2 puffs', 'as needed', 'J45.20', 'Mild intermittent asthma']];
@@ -279,23 +290,37 @@ begin
   select * into w from public.workspaces where id = ws;
   today := (now() at time zone w.timezone)::date;
 
-  -- Who the patients are and what covers them, before anyone's seen.
+  -- Who the patients are and what covers them, before anyone's seen. Each
+  -- patient's id is hashed once and its digits drawn on separately, so
+  -- insurance, allergies and conditions don't line up by accident.
   i := 0;
   foreach p in array people loop
     i := i + 1;
-    if i % 10 <> 0 then
+    select extract(year from age(today, c.dob))::int into yrs from public.contacts c where c.id = p;
+    h := abs(hashtext(p::text))::bigint;
+    -- Nine in ten have insurance: Medicare from 65, and under 65 mostly employer plans, some Medicaid.
+    if h % 10 <> 0 then
       insert into public.insurance_policies (workspace_id, contact_id, payer, member_id, group_no)
-      values (ws, p, (array['Blue Cross Blue Shield of Texas', 'Aetna', 'UnitedHealthcare', 'Medicare', 'Cigna', 'Texas Medicaid'])[1 + i % 6], 'XJ' || lpad((i * 7919 % 1000000)::text, 7, '0'), 'G' || (1000 + i * 13));
+      select ws, p, x.payer,
+             case x.payer when 'Medicare' then app.demo_mbi(h) when 'Texas Medicaid' then lpad((h % 1000000000)::text, 9, '5')
+                  else 'XJ' || lpad((i * 7919 % 1000000)::text, 7, '0') end,
+             case when x.payer in ('Medicare', 'Texas Medicaid') then '' else 'G' || (1000 + i * 13) end
+        from (select case when yrs >= 65 and (h / 10) % 10 < 9 then 'Medicare'
+                          else (array['Blue Cross Blue Shield of Texas', 'Blue Cross Blue Shield of Texas', 'Blue Cross Blue Shield of Texas', 'Aetna', 'Aetna',
+                                      'UnitedHealthcare', 'UnitedHealthcare', 'Cigna', 'Texas Medicaid', 'Texas Medicaid'])[1 + (h / 100) % 10] end as payer) x;
     end if;
-    if i % 4 = 0 then
+    if (h / 1000) % 4 = 0 then
       insert into public.allergies (workspace_id, contact_id, substance, reaction, severity)
-      values (ws, p, (array['Penicillin', 'Sulfa', 'Latex', 'Codeine'])[1 + i % 4], (array['Hives', 'Rash', 'Swelling', 'Nausea'])[1 + i % 4], (array['moderate', 'mild', 'severe'])[1 + i % 3]);
+      values (ws, p, (array['Penicillin', 'Sulfa', 'Latex', 'Codeine'])[1 + (h / 10000) % 4], (array['Hives', 'Rash', 'Swelling', 'Nausea'])[1 + (h / 40000) % 4],
+              (array['moderate', 'mild', 'severe'])[1 + (h / 160000) % 3]);
     end if;
-    if i % 2 = 0 then
+    -- Long-term conditions come with age.
+    if (h / 1000000) % 100 < (case when yrs >= 65 then 75 when yrs >= 45 then 55 else 30 end) then
+      mk := 1 + (h / 100000000) % 5;
       insert into public.medications (workspace_id, contact_id, name, dose, frequency, started_on)
-      values (ws, p, meds[1 + i % 5][1], meds[1 + i % 5][2], meds[1 + i % 5][3], today - (220 + i * 9 % 900));
+      values (ws, p, meds[mk][1], meds[mk][2], meds[mk][3], today - (220 + i * 9 % 900));
       insert into public.problems (workspace_id, contact_id, icd10, description, noted_on)
-      values (ws, p, meds[1 + i % 5][4], meds[1 + i % 5][5], today - (220 + i * 9 % 900));
+      values (ws, p, meds[mk][4], meds[mk][5], today - (220 + i * 9 % 900));
     end if;
   end loop;
   perform app.seed_clinic_billing_setup(ws);
