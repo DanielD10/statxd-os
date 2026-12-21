@@ -8,6 +8,7 @@ export type NavItem = { href: string; label: string; roles?: Role[] };
 const ALL: Role[] = ["owner", "manager", "provider", "front_desk", "billing", "staff"];
 const MONEY: Role[] = ["owner", "manager", "billing", "front_desk"];
 const LEAD: Role[] = ["owner", "manager"];
+const BOOKS: Role[] = ["owner", "manager", "billing"];
 
 type Config = {
   label: string;
@@ -36,6 +37,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "claims", label: "Claims", roles: ["owner", "manager", "billing", "provider"] },
       { href: "inventory", label: "Inventory" },
       { href: "billing", label: "Patient bills", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
       { href: "team", label: "Team" },
     ],
   },
@@ -51,6 +53,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "inventory", label: "Inventory" },
       { href: "people", label: "Customers" },
       { href: "billing", label: "Sales", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
       { href: "team", label: "Team" },
     ],
   },
@@ -66,6 +69,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "people", label: "Clients" },
       { href: "inventory", label: "Materials" },
       { href: "billing", label: "Invoices", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
       { href: "team", label: "Crew" },
     ],
   },
@@ -82,6 +86,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "memberships", label: "Plans" },
       { href: "inventory", label: "Inventory" },
       { href: "billing", label: "Billing", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
       { href: "team", label: "Team" },
     ],
   },

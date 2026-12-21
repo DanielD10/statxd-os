@@ -408,6 +408,37 @@ describe("billing and coding", () => {
   });
 });
 
+describe("the money report", () => {
+  it("adds up money in, cost of goods, pay and sales tax for each business", async () => {
+    const got: Record<string, Row> = {};
+    for (const ind of ["clinic", "restaurant", "contractor", "wellness"]) {
+      got[ind] = (await as(demo[ind].user, () => one("select public.money_report($1, current_date - 30, current_date) r", [demo[ind].ws]))).r as Row;
+      expect(Number((got[ind].money_in as Row).total)).toBeGreaterThan(0);
+      expect(((got[ind].labor as Row).people as Row[]).length).toBeGreaterThan(0);
+    }
+    expect(Number(((got.clinic.money_in as Row).insurance as Row).amount)).toBeGreaterThan(0);
+    const tax = await one(
+      "select coalesce(sum(tax), 0)::float t from public.orders where workspace_id = $1 and status = 'completed' and placed_at >= (current_date - 30)::timestamp at time zone 'America/Chicago'",
+      [demo.restaurant.ws],
+    );
+    expect(Number((got.restaurant.sales_tax as Row).tax)).toBeCloseTo(Number(tax.t), 2);
+    expect(Number((got.restaurant.cogs as Row).total)).toBeGreaterThan(0);
+    const people = (got.clinic.labor as Row).people as Row[];
+    const doc = people.find((p) => p.pay_type === "salary")!;
+    expect(Number(doc.gross)).toBeCloseTo((Number(doc.rate) * 31) / 365, 1);
+    expect(people.some((p) => p.pay_type === "hourly" && Number(p.hours) > 40 && Number(p.gross) > 0)).toBe(true);
+    expect((await one("select table_name from public.audit_log order by id desc limit 1")).table_name).toBe("money_report");
+  });
+
+  it("shows billing the money but not the pay, and the front desk neither", async () => {
+    const billing = (await one("select id from auth.users where email = 'biller@example.com'")).id as string;
+    const r = (await as(billing, () => one("select public.money_report($1, current_date - 7, current_date) r", [demo.clinic.ws]))).r as Row;
+    expect(r.labor).toBeNull();
+    const desk = (await one("select id from auth.users where email = 'desk@example.com'")).id as string;
+    await expect(as(desk, () => q("select public.money_report($1, current_date - 7, current_date)", [demo.clinic.ws]))).rejects.toThrow(/can't see the money report/);
+  });
+});
+
 describe("the front door", () => {
   const anon = <T,>(fn: () => Promise<T>) => as(null, fn);
   const slug: Record<string, string> = {};

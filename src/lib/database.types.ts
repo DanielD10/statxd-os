@@ -580,18 +580,27 @@ export type Database = {
           user_id: string;
           email: string;
           workspace_id: string;
+          hours: Json | null;
+          phone: string | null;
+          address: string | null;
         };
         Insert: {
           industry: Database["public"]["Enums"]["industry"];
           user_id: string;
           email: string;
           workspace_id: string;
+          hours?: Json | null;
+          phone?: string | null;
+          address?: string | null;
         };
         Update: {
           industry?: Database["public"]["Enums"]["industry"];
           user_id?: string;
           email?: string;
           workspace_id?: string;
+          hours?: Json | null;
+          phone?: string | null;
+          address?: string | null;
         };
         Relationships: [
           { foreignKeyName: "demo_accounts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -2084,7 +2093,9 @@ export type Database = {
       invoice_from_estimate: { Args: { p_estimate: string }; Returns: string };
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
+      money_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       my_workspaces: { Args: never; Returns: Json };
+      note_export: { Args: { p_ws: string; p_kind: string }; Returns: undefined };
       open_times: { Args: { p_slug: string; p_service: string; p_day: string }; Returns: Json };
       order_ahead: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };

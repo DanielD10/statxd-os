@@ -95,7 +95,8 @@ begin
                    when 'Nurse practitioner' then 58 when 'Triage nurse' then 38 when 'Medical assistant' then 19 when 'Front desk' then 17
                    when 'Barista' then 15 when 'Cook' then 17 when 'Crew lead' then 32 when 'Trainer' then 40 when 'Massage therapist' then 50
                    else 18 end as rate) p;
-    for d in select generate_series(today - 6, today - 1, interval '1 day')::date loop
+    -- Six weeks of the time clock, so payroll and the money report have real hours.
+    for d in select generate_series(today - 45, today - 1, interval '1 day')::date loop
       continue when w.hours -> extract(dow from d)::int is null or jsonb_typeof(w.hours -> extract(dow from d)::int) = 'null' or random() < 0.25;
       insert into public.time_entries (workspace_id, staff_id, clock_in, clock_out)
       values (ws, s.id, app.local_ts(w, d, ((w.hours -> extract(dow from d)::int) ->> 0)::int - 10 + floor(random() * 15)::int),

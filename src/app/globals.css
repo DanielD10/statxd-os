@@ -2071,3 +2071,7 @@ a.ticket:hover {
   color: var(--ink);
   font-weight: 650;
 }
+
+.figures dd.neg {
+  color: var(--danger);
+}
