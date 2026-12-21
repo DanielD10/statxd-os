@@ -307,6 +307,8 @@ begin
   end if;
   if coalesce(bp.address, '') = '' or coalesce(bp.city, '') = '' or coalesce(bp.zip, '') = '' then
     issues := issues || jsonb_build_object('level', 'error', 'area', 'practice', 'message', 'The practice''s billing address is incomplete.');
+  elsif length(regexp_replace(bp.zip, '[^0-9]', '', 'g')) <> 9 then
+    issues := issues || jsonb_build_object('level', 'error', 'area', 'practice', 'message', 'The practice''s billing ZIP needs all 9 digits (ZIP+4) for electronic claims.');
   end if;
   if pr.id is null then
     issues := issues || jsonb_build_object('level', 'error', 'area', 'provider', 'message', 'Pick the provider who saw the patient.');

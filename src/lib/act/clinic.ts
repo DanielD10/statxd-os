@@ -6,6 +6,7 @@ import { run } from "@/lib/act/run";
 
 const SAID: Record<string, string> = {
   insurance: "Insurance added.",
+  eligibility: "Coverage check saved.",
   refill_request: "Refill request taken. It's in the queue for a provider.",
   allergy: "Allergy added.",
   medication: "Medication added.",

@@ -100,7 +100,7 @@ export default async function People({ params, searchParams }: { params: Promise
               <h2>Add a {words.person}</h2>
             </div>
             <ActionForm action={addPerson.bind(null, slug)}>
-              <PersonFields dob={withDob} />
+              <PersonFields dob={withDob} billing={ws.industry === "clinic"} />
               <div className="form-foot">
                 <Submit busy="Adding…">Add {words.person}</Submit>
               </div>

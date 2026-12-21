@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { chart, decideRefill, note, stopMedication } from "@/lib/act/clinic";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import { age, dateYear, fullName, phone, qty, shortDate, when } from "@/lib/format";
+import { age, dateYear, fullName, money, phone, qty, shortDate, when } from "@/lib/format";
 import { loadWorkspace } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Chart" };
@@ -13,7 +13,22 @@ type Encounter = { id: string; visit_type: string; reason: string; status: strin
 type Chart = {
   patient: { id: string; first_name: string; last_name: string; dob: string | null; phone: string | null; lang: string };
   role: string;
-  insurance: { id: string; payer: string; member_id: string; group_no: string; active: boolean }[];
+  insurance: {
+    id: string;
+    payer: string;
+    member_id: string;
+    group_no: string;
+    active: boolean;
+    relationship: string;
+    subscriber_name: string;
+    copay: number;
+    coinsurance: number;
+    deductible: number;
+    deductible_met: number;
+    eligibility: string;
+    eligibility_note: string;
+    checked_at: string | null;
+  }[];
   refills: { id: string; medication: string; pharmacy: string; question: string; status: string; created_at: string; decided_at: string | null }[];
   encounters: Encounter[];
   allergies?: { id: string; substance: string; reaction: string; severity: string }[];
@@ -43,9 +58,10 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
   if (ws.industry !== "clinic") redirect(`${base}/people/${id}`);
   if (!["owner", "provider", "front_desk", "billing"].includes(role)) redirect(`${base}/people/${id}`);
 
-  const [{ data, error }, { data: vaccines }] = await Promise.all([
+  const [{ data, error }, { data: vaccines }, { data: payers }] = await Promise.all([
     supabase.rpc("get_chart", { p_contact: id }),
     supabase.from("items").select("id, name, on_hand").eq("workspace_id", ws.id).eq("track_lots", true).eq("active", true).ilike("category", "%vaccin%").order("name"),
+    supabase.from("payers").select("id, name").eq("workspace_id", ws.id).eq("active", true).order("name"),
   ]);
   if (error || !data) notFound();
   const c = data as unknown as Chart;
@@ -564,15 +580,79 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
             </div>
             <ul className="lines">
               {c.insurance.map((i) => (
-                <li key={i.id}>
-                  <span>
-                    {i.payer}
-                    <span className="sub">
-                      Member {i.member_id}
-                      {i.group_no ? `, group ${i.group_no}` : ""}
+                <li key={i.id} style={{ display: "block" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                    <span>
+                      {i.payer}
+                      <span className="sub">
+                        Member {i.member_id || "ID missing"}
+                        {i.group_no ? `, group ${i.group_no}` : ""}
+                        {i.relationship !== "self" && i.subscriber_name ? `. Subscriber: ${i.subscriber_name} (${i.relationship})` : ""}
+                      </span>
+                      {i.active ? (
+                        <span className="sub">
+                          {i.copay ? `${money(i.copay)} copay` : "No copay"}
+                          {i.coinsurance ? `, ${Number(i.coinsurance)}% coinsurance` : ""}
+                          {i.deductible ? `, deductible ${money(i.deductible_met)} of ${money(i.deductible)} met` : ""}
+                        </span>
+                      ) : null}
                     </span>
-                  </span>
-                  <span className="end">{i.active ? null : <span className="tag off">inactive</span>}</span>
+                    <span className="end small">
+                      {!i.active ? (
+                        <span className="tag off">old plan</span>
+                      ) : i.eligibility === "active" ? (
+                        <span className="tag ok">covered</span>
+                      ) : i.eligibility === "inactive" ? (
+                        <span className="tag bad">not covered</span>
+                      ) : (
+                        <span className="mark">not checked</span>
+                      )}
+                      {i.active && i.checked_at ? <div className="quiet">checked {shortDate(i.checked_at, ws.timezone)}</div> : null}
+                    </span>
+                  </div>
+                  {i.eligibility_note && i.active ? <p className="small quiet">{i.eligibility_note}</p> : null}
+                  {i.active ? (
+                    <details className="fold">
+                      <summary>Record a coverage check</summary>
+                      <ActionForm action={act("eligibility")}>
+                        <input type="hidden" name="policy_id" value={i.id} />
+                        <div className="grid-2">
+                          <label className="field">
+                            What the insurer said
+                            <select name="status" defaultValue="active">
+                              <option value="active">Covered on the visit date</option>
+                              <option value="inactive">Not covered</option>
+                            </select>
+                          </label>
+                          <label className="field">
+                            Copay
+                            <input name="copay" inputMode="decimal" defaultValue={String(i.copay)} />
+                          </label>
+                        </div>
+                        <div className="grid-3">
+                          <label className="field">
+                            Coinsurance, %
+                            <input name="coinsurance" inputMode="decimal" defaultValue={String(i.coinsurance)} />
+                          </label>
+                          <label className="field">
+                            Deductible
+                            <input name="deductible" inputMode="decimal" defaultValue={String(i.deductible)} />
+                          </label>
+                          <label className="field">
+                            Met so far
+                            <input name="deductible_met" inputMode="decimal" defaultValue={String(i.deductible_met)} />
+                          </label>
+                        </div>
+                        <label className="field">
+                          Reference or note
+                          <input name="note" placeholder="Portal check, ref 88412" />
+                        </label>
+                        <div className="form-foot">
+                          <Submit>Save the check</Submit>
+                        </div>
+                      </ActionForm>
+                    </details>
+                  ) : null}
                 </li>
               ))}
               {!c.insurance.length ? <li className="quiet">Self-pay, or not on file.</li> : null}
@@ -580,10 +660,27 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
             <details className="drawer" style={{ marginTop: 10 }}>
               <summary>Add insurance</summary>
               <ActionForm action={act("insurance")}>
-                <label className="field">
-                  Insurer
-                  <input name="payer" required placeholder="Blue Cross Blue Shield of Texas" />
-                </label>
+                {payers?.length ? (
+                  <label className="field">
+                    Insurer
+                    <select name="payer_id" required defaultValue="">
+                      <option value="" disabled>
+                        Choose…
+                      </option>
+                      {payers.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="hint">The list comes from Billing setup.</span>
+                  </label>
+                ) : (
+                  <label className="field">
+                    Insurer
+                    <input name="payer" required placeholder="Blue Cross Blue Shield of Texas" />
+                  </label>
+                )}
                 <div className="grid-2">
                   <label className="field">
                     Member ID
@@ -594,6 +691,36 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                     <input name="group_no" />
                   </label>
                 </div>
+                <div className="grid-2">
+                  <label className="field">
+                    Patient is the
+                    <select name="relationship" defaultValue="self">
+                      <option value="self">Subscriber</option>
+                      <option value="spouse">Subscriber&rsquo;s spouse</option>
+                      <option value="child">Subscriber&rsquo;s child</option>
+                      <option value="other">Other dependent</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    Subscriber&rsquo;s name, if not the patient
+                    <input name="subscriber_name" />
+                  </label>
+                </div>
+                <div className="grid-3">
+                  <label className="field">
+                    Copay
+                    <input name="copay" inputMode="decimal" />
+                  </label>
+                  <label className="field">
+                    Coinsurance, %
+                    <input name="coinsurance" inputMode="decimal" />
+                  </label>
+                  <label className="field">
+                    Deductible
+                    <input name="deductible" inputMode="decimal" />
+                  </label>
+                </div>
+                <p className="small quiet">A new plan replaces the old one; the old one stays on file.</p>
                 <div className="form-foot">
                   <Submit>Add insurance</Submit>
                 </div>

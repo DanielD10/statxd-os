@@ -14,6 +14,16 @@ function fields(fd: FormData) {
     address: maybe(fd, "address"),
     lang,
     notes: text(fd, "notes"),
+    // Clinic billing fields, only when the form has them.
+    ...(fd.has("zip")
+      ? {
+          city: maybe(fd, "city"),
+          state: maybe(fd, "state")?.toUpperCase() ?? null,
+          zip: maybe(fd, "zip"),
+          sex: maybe(fd, "sex"),
+          prior_visit_on: maybe(fd, "prior_visit_on"),
+        }
+      : {}),
   };
 }
 

@@ -40,7 +40,7 @@ declare
 begin
   select * into w from public.workspaces where id = ws;
   insert into public.billing_profiles (workspace_id, legal_name, npi, tin, taxonomy, address, city, state, zip, phone, submitter_id, receiver_id, receiver_name, test_mode, self_pay_discount)
-  values (ws, 'Larkspur Family Medicine, PLLC', app.npi_make('123456789'), '74-1234567', '207Q00000X', '4800 Fredericksburg Rd, Suite 210', 'San Antonio', 'TX', '78229',
+  values (ws, 'Larkspur Family Medicine, PLLC', app.npi_make('123456789'), '74-1234567', '207Q00000X', '4800 Fredericksburg Rd, Suite 210', 'San Antonio', 'TX', '78229-3801',
           w.phone, 'LARKSPUR01', 'CLEARINGHOUSE', 'Your clearinghouse', true, 30);
   update public.staff set npi = app.npi_make('124681357'), taxonomy = '207Q00000X' where workspace_id = ws and name = 'Dr. Elena Ruiz';
   update public.staff set npi = app.npi_make('135792468'), taxonomy = '207Q00000X' where workspace_id = ws and name = 'Dr. Paul Bennett';
@@ -261,4 +261,31 @@ begin
   select ws, i.id, i.total, 'card', i.created_at + interval '9 days'
     from public.invoices i join public.claims c on c.patient_invoice_id = i.id
    where c.workspace_id = ws and i.issued_on < today - 25 and abs(hashtext(i.id::text)) % 10 < 8;
+end $$;
+
+-- For the demo's payments page: the claims one insurer has, with what's
+-- needed to write the payment file it would send back. Demo workspaces only.
+create or replace function public.demo_remit_claims(p_ws uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare w public.workspaces; py uuid; result jsonb;
+begin
+  select * into w from public.workspaces where id = p_ws;
+  if w.id is null or not w.is_demo or not app.has_role(p_ws, '{owner,manager,billing}') then raise exception 'Sample payment files are only in the demo'; end if;
+  select c.payer_id into py from public.claims c
+   where c.workspace_id = p_ws and c.status in ('submitted', 'accepted') and c.payer_id is not null
+   group by c.payer_id order by count(*) desc limit 1;
+  if py is null then raise exception 'No claims are out with an insurer right now. Send some first'; end if;
+  select jsonb_build_object(
+    'payer', (select jsonb_build_object('name', p.name, 'code', p.payer_code, 'kind', p.kind) from public.payers p where p.id = py),
+    'practice', (select jsonb_build_object('legal_name', b.legal_name, 'npi', b.npi) from public.billing_profiles b where b.workspace_id = p_ws),
+    'claims', coalesce(jsonb_agg(jsonb_build_object(
+      'number', c.number, 'charge', c.charge, 'copay', coalesce(pol.copay, 0),
+      'patient', jsonb_build_object('first_name', pt.first_name, 'last_name', pt.last_name, 'member_id', coalesce(pol.member_id, '')),
+      'lines', (select jsonb_agg(jsonb_build_object('line_no', l.line_no, 'code', l.code, 'modifiers', to_jsonb(l.modifiers), 'charge', l.charge, 'units', l.units,
+                                                    'allowed', (select r.allowed * l.units from public.payer_rates r where r.payer_id = py and r.code = l.code)) order by l.line_no)
+                  from public.claim_lines l where l.claim_id = c.id)) order by c.number), '[]'))
+    into result
+    from public.claims c join public.contacts pt on pt.id = c.contact_id left join public.insurance_policies pol on pol.id = c.policy_id
+   where c.workspace_id = p_ws and c.payer_id = py and c.status in ('submitted', 'accepted');
+  return result;
 end $$;

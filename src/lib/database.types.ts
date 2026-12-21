@@ -2064,6 +2064,7 @@ export type Database = {
       create_invite: { Args: { p_ws: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"] }; Returns: string };
       create_workspace: { Args: { p_name: string; p_industry: Database["public"]["Enums"]["industry"]; p_slug: string; p_owner_email: string }; Returns: Json };
       demo_prepare: { Args: { p_industry: Database["public"]["Enums"]["industry"]; p_password: string }; Returns: string };
+      demo_remit_claims: { Args: { p_ws: string }; Returns: Json };
       draft_reorders: { Args: { p_ws: string }; Returns: number };
       get_chart: { Args: { p_contact: string }; Returns: Json };
       invite_info: { Args: { p_token: string }; Returns: Json };

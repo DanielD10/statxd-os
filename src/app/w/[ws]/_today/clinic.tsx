@@ -13,11 +13,18 @@ type Queue = {
 export async function TodayClinic({ ctx }: { ctx: Ctx }) {
   const { supabase, ws, base, today, role } = ctx;
   const chartRoles = ["owner", "provider", "front_desk", "billing"];
-  const [{ staff, appts }, cash, queue] = await Promise.all([
+  const billing = ["owner", "manager", "billing"].includes(role);
+  const [{ staff, appts }, cash, queue, counts] = await Promise.all([
     todaysAppointments(ctx),
     moneyToday(ctx),
     chartRoles.includes(role) ? supabase.rpc("clinic_queue", { p_ws: ws.id }).then((r) => r.data as Queue | null) : Promise.resolve(null),
+    billing ? supabase.rpc("billing_counts", { p_ws: ws.id }).then((r) => (r.data as { to_code?: number; attention?: number; ready?: number } | null) ?? {}) : Promise.resolve({} as { to_code?: number; attention?: number; ready?: number }),
   ]);
+  const claimWork = [
+    counts.to_code ? { n: counts.to_code, what: plural(counts.to_code, "visit") + " to code" } : null,
+    counts.ready ? { n: counts.ready, what: plural(counts.ready, "claim") + " ready to send" } : null,
+    counts.attention ? { n: counts.attention, what: plural(counts.attention, "claim") + " denied, rejected or stuck" } : null,
+  ].filter((x): x is { n: number; what: string } => x !== null);
   const live = appts.filter((a) => a.status !== "cancelled");
   // Closed today: show the next day the practice opens, so the page still answers "what's coming".
   const sheetDay = !live.length && !isOpen(ws.hours, today) ? nextOpenDay(ws.hours, today) : today;
@@ -94,7 +101,7 @@ export async function TodayClinic({ ctx }: { ctx: Ctx }) {
         </div>
 
         <aside>
-          {queue ? (
+          {queue || claimWork.length ? (
             <section className="section">
               <div className="section-head">
                 <h2>Waiting on you</h2>
@@ -130,7 +137,17 @@ export async function TodayClinic({ ctx }: { ctx: Ctx }) {
                     </span>
                   </li>
                 ))}
-                {!refills.length && !unsigned.length ? <li className="quiet">Nothing waiting. Refills and unsigned notes show up here.</li> : null}
+                {claimWork.map((w) => (
+                  <li key={w.what}>
+                    <span>
+                      <Link href={`${base}/claims`}>{w.what}</Link>
+                    </span>
+                    <span className="end small">
+                      <span className="mark">claims</span>
+                    </span>
+                  </li>
+                ))}
+                {!refills.length && !unsigned.length && !claimWork.length ? <li className="quiet">Nothing waiting. Refills, unsigned notes and claims show up here.</li> : null}
               </ul>
             </section>
           ) : null}

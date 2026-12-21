@@ -1,7 +1,7 @@
 import type { Row } from "@/lib/database.types";
 
 /** The fields every record has. Date of birth only where it matters (clinics, gyms). */
-export function PersonFields({ person, dob }: { person?: Partial<Row<"contacts">>; dob: boolean }) {
+export function PersonFields({ person, dob, billing = false }: { person?: Partial<Row<"contacts">>; dob: boolean; billing?: boolean }) {
   return (
     <>
       <div className="grid-2">
@@ -46,9 +46,43 @@ export function PersonFields({ person, dob }: { person?: Partial<Row<"contacts">
       </div>
       {dob ? (
         <label className="field">
-          Address
+          {billing ? "Street address" : "Address"}
           <input name="address" defaultValue={person?.address ?? ""} autoComplete="off" />
         </label>
+      ) : null}
+      {billing ? (
+        <>
+          <div className="grid-3">
+            <label className="field">
+              City
+              <input name="city" defaultValue={person?.city ?? ""} autoComplete="off" />
+            </label>
+            <label className="field">
+              State
+              <input name="state" maxLength={2} defaultValue={person?.state ?? "TX"} autoComplete="off" />
+            </label>
+            <label className="field">
+              ZIP
+              <input name="zip" inputMode="numeric" defaultValue={person?.zip ?? ""} autoComplete="off" />
+            </label>
+          </div>
+          <div className="grid-2">
+            <label className="field">
+              Sex, as the insurer has it
+              <select name="sex" defaultValue={person?.sex ?? ""}>
+                <option value="">Not on file</option>
+                <option value="F">Female</option>
+                <option value="M">Male</option>
+                <option value="U">Unknown</option>
+              </select>
+            </label>
+            <label className="field">
+              Last visit before StatXD
+              <input name="prior_visit_on" type="date" defaultValue={person?.prior_visit_on ?? ""} />
+              <span className="hint">From your old system. Decides new or established patient.</span>
+            </label>
+          </div>
+        </>
       ) : null}
       <label className="field">
         Notes

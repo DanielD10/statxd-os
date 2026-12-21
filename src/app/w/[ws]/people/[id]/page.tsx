@@ -261,7 +261,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             <details className="drawer">
               <summary>Edit details</summary>
               <ActionForm action={savePerson.bind(null, slug, id)} reset={false}>
-                <PersonFields person={p} dob={ws.industry === "clinic" || ws.industry === "wellness"} />
+                <PersonFields person={p} dob={ws.industry === "clinic" || ws.industry === "wellness"} billing={ws.industry === "clinic"} />
                 <div className="form-foot">
                   <Submit>Save</Submit>
                 </div>
