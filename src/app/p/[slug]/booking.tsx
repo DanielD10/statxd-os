@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { book, openTimes, type Booked, type OpenTime } from "@/lib/act/front";
+import { phone as formatPhone } from "@/lib/format";
 
 type Service = { id: string; name: string; category: string; minutes: number; price: number };
 
@@ -45,7 +46,7 @@ export function Booking({
 
   const days = useMemo(
     () =>
-      Array.from({ length: 21 }, (_, i) => addDays(today, i + 1)).map((d) => ({ d, open: Boolean(hours[new Date(`${d}T12:00:00Z`).getUTCDay()]) })),
+      Array.from({ length: 21 }, (_, i) => addDays(today, i)).map((d) => ({ d, open: Boolean(hours[new Date(`${d}T12:00:00Z`).getUTCDay()]) })),
     [today, hours],
   );
   const staff = useMemo(() => {
@@ -141,7 +142,7 @@ export function Booking({
                 if (service) load(service, d);
               }}
             >
-              <span>{fmtDay(d, { weekday: "short" })}</span>
+              <span>{d === today ? "Today" : fmtDay(d, { weekday: "short" })}</span>
               <b>{fmtDay(d, { day: "numeric" })}</b>
               <span>{fmtDay(d, { month: "short" })}</span>
             </button>
@@ -250,9 +251,4 @@ export function Booking({
       </fieldset>
     </form>
   );
-}
-
-export function formatPhone(p: string) {
-  const d = p.replace(/\D/g, "");
-  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder, type Placed } from "@/lib/act/front";
-import { formatPhone } from "./booking";
+import { phone as formatPhone } from "@/lib/format";
 
 type Item = { id: string; name: string; category: string; price: number };
 

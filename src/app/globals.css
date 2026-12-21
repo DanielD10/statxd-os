@@ -1801,9 +1801,16 @@ a.ticket:hover {
 
 .step {
   border: 0;
+  margin: 0;
+  padding: 0;
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.front-ask + .front-done {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .step[disabled] {

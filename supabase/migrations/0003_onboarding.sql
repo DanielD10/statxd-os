@@ -29,7 +29,11 @@ create table public.demo_accounts (
   industry public.industry primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   email text not null,
-  workspace_id uuid not null references public.workspaces (id) on delete cascade
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  -- How the demo starts every night, whatever visitors change in its settings.
+  hours jsonb,
+  phone text,
+  address text
 );
 alter table public.demo_accounts enable row level security;
 

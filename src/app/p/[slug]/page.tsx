@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { clock, minutesIn, nowMs, todayIn } from "@/lib/format";
+import { clock, minutesIn, nowMs, phone as formatPhone, todayIn } from "@/lib/format";
 import { supabasePublic } from "@/lib/supabase/public";
-import { Booking, formatPhone } from "./booking";
+import { Booking } from "./booking";
 import { EstimateRequest } from "./estimate";
 import { OrderAhead } from "./order";
 

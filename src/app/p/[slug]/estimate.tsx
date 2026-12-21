@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { askEstimate } from "@/lib/act/front";
-import { formatPhone } from "./booking";
+import { phone as formatPhone } from "@/lib/format";
 
 const KINDS = ["Roof repair", "Roof replacement", "Storm damage", "Kitchen remodel", "Bathroom remodel", "Siding", "Gutters", "Something else"];
 

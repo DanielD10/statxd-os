@@ -248,13 +248,24 @@ describe("billing and coding", () => {
   beforeAll(async () => {
     billing = (await one("select app.create_auth_user('biller@example.com', 'biller-pass-123', 'Biller') id")).id as string;
     await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'billing')", [demo.clinic.ws, billing]);
-    // A signed visit waiting to be coded, for an insured patient whose file is complete.
-    enc = await one(
-      `select e.id, e.contact_id, p.id as policy_id from public.encounters e
-         join public.insurance_policies p on p.contact_id = e.contact_id and p.active
-        where e.workspace_id = $1 and e.status = 'signed' and e.billing = 'pending' and e.provider_id is not null order by e.started_at desc limit 1`,
+    // A signed visit from yesterday waiting to be coded, for an insured patient with no other claims.
+    const pat = await one(
+      `select c.id as contact_id, p.id as policy_id from public.contacts c join public.insurance_policies p on p.contact_id = c.id and p.active
+        where c.workspace_id = $1 and not exists (select 1 from public.claims x where x.contact_id = c.id) limit 1`,
       [demo.clinic.ws],
     );
+    const prov = await one("select id from public.staff where workspace_id = $1 and npi is not null limit 1", [demo.clinic.ws]);
+    const e = await one(
+      `insert into public.encounters (workspace_id, contact_id, provider_id, visit_type, reason, status, started_at, signed_at)
+       values ($1, $2, $3, 'Sick visit', 'Cough', 'signed', now() - interval '1 day', now() - interval '23 hours') returning id`,
+      [demo.clinic.ws, pat.contact_id, prov.id],
+    );
+    await q(
+      `insert into public.clinical_notes (workspace_id, encounter_id, subjective, objective, assessment, plan, codes, status)
+       values ($1, $2, 'Cough for 5 days.', 'Lungs clear.', 'Acute upper respiratory infection, viral.', 'Fluids and rest.', '[{"code": "J06.9", "label": "Acute URI"}]', 'signed')`,
+      [demo.clinic.ws, e.id],
+    );
+    enc = { id: e.id, contact_id: pat.contact_id, policy_id: pat.policy_id };
     await q("update public.contacts set sex = 'F', address = '12 Elm St', city = 'San Antonio', state = 'TX', zip = '78229' where id = $1", [enc.contact_id]);
     await q(
       "update public.insurance_policies set eligibility = 'active', checked_at = now(), member_id = case payer when 'Medicare' then '1EG4TE5MK73' else 'XJH123456789' end where id = $1",

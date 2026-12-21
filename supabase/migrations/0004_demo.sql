@@ -645,16 +645,16 @@ begin
    where x.industry = w.industry::text;
 end $$;
 
-create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text)
+create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare ws uuid; uid uuid;
 begin
   perform set_config('app.seeding', 'on', true);
-  insert into public.workspaces (name, slug, industry, is_demo, hours, phone)
-  values (p_name, p_slug, p_industry, true, p_hours, p_phone) returning id into ws;
+  insert into public.workspaces (name, slug, industry, is_demo, hours, phone, address)
+  values (p_name, p_slug, p_industry, true, p_hours, p_phone, p_address) returning id into ws;
   uid := app.create_auth_user(p_email, encode(extensions.gen_random_bytes(18), 'hex'), p_name || ' demo');
   insert into public.members (workspace_id, user_id, role, name) values (ws, uid, 'owner', 'Demo owner');
-  insert into public.demo_accounts (industry, user_id, email, workspace_id) values (p_industry, uid, p_email, ws);
+  insert into public.demo_accounts (industry, user_id, email, workspace_id, hours, phone, address) values (p_industry, uid, p_email, ws, p_hours, p_phone, p_address);
   perform app.seed_demo(ws);
   perform set_config('app.seeding', 'off', true);
   return ws;
@@ -747,9 +747,11 @@ begin
   for d in select * from public.demo_accounts loop
     select * into w from public.workspaces where id = d.workspace_id;
     delete from public.workspaces where id = w.id;
-    insert into public.workspaces (id, name, slug, industry, is_demo, hours, phone, timezone) values (w.id, w.name, w.slug, w.industry, true, w.hours, w.phone, w.timezone);
+    -- Back to how it started: the demo's own hours, phone and address, not what a visitor set.
+    insert into public.workspaces (id, name, slug, industry, is_demo, hours, phone, address)
+    values (w.id, w.name, w.slug, w.industry, true, coalesce(d.hours, w.hours), coalesce(d.phone, w.phone), coalesce(d.address, w.address));
     insert into public.members (workspace_id, user_id, role, name) values (w.id, d.user_id, 'owner', 'Demo owner');
-    insert into public.demo_accounts (industry, user_id, email, workspace_id) values (d.industry, d.user_id, d.email, w.id);
+    insert into public.demo_accounts (industry, user_id, email, workspace_id, hours, phone, address) values (d.industry, d.user_id, d.email, w.id, d.hours, d.phone, d.address);
     perform app.seed_demo(w.id);
   end loop;
   perform set_config('app.seeding', 'off', true);
