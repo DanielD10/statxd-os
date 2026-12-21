@@ -93,3 +93,15 @@ export async function enablePatientData(slug: string) {
     ["owner"],
   );
 }
+
+/** The public page: on or off. */
+export async function setPublicPage(slug: string, on: boolean) {
+  return run(
+    slug,
+    async ({ supabase, ws }) => {
+      must(await supabase.from("workspaces").update({ public_page: on }).eq("id", ws.id));
+      return on ? "Your public page is on." : "Your public page is off.";
+    },
+    LEADS,
+  );
+}

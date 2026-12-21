@@ -28,7 +28,7 @@ export default async function Orders({ params, searchParams }: { params: Promise
   const [{ data: open }, { data: done }, { data: menu }] = await Promise.all([
     supabase
       .from("orders")
-      .select("id, number, customer_name, channel, status, placed_at, total, paid, notes, order_lines(id, name, qty, notes)")
+      .select("id, number, customer_name, channel, status, placed_at, pickup_at, total, paid, notes, order_lines(id, name, qty, notes)")
       .eq("workspace_id", ws.id)
       .in("status", ["new", "preparing", "ready"])
       .order("placed_at"),
@@ -132,6 +132,11 @@ export default async function Orders({ params, searchParams }: { params: Promise
                       ))}
                     </ul>
                     {t.notes ? <p className="small" style={{ marginBottom: 8 }}>{t.notes}</p> : null}
+                    {t.pickup_at ? (
+                      <p className="small" style={{ marginBottom: 8 }}>
+                        <span className="mark">Pickup at {time(t.pickup_at, ws.timezone)}</span>
+                      </p>
+                    ) : null}
                     <div className="ticket-top">
                       <span className="meta">
                         {CHANNEL[t.channel]}, {money(t.total)}

@@ -63,9 +63,11 @@ begin
               exit when not exists (select 1 from public.appointments ap where ap.contact_id = who and ap.starts_at >= app.local_ts(w, d, 0) and ap.starts_at < app.local_ts(w, d + 1, 0));
             end loop;
           end if;
-          insert into public.appointments (workspace_id, contact_id, staff_id, service_id, starts_at, ends_at, status, source, price)
+          -- Booked a few days ahead of the visit, never in the future.
+          insert into public.appointments (workspace_id, contact_id, staff_id, service_id, starts_at, ends_at, status, source, price, created_at)
           values (ws, who, s.id, v.id, t0, t0 + make_interval(mins => v.minutes), st,
-                  (array['phone', 'web', 'walk_in', 'aide', 'staff'])[1 + floor(random() * 5)::int], v.price)
+                  (array['phone', 'web', 'walk_in', 'aide', 'staff'])[1 + floor(random() * 5)::int], v.price,
+                  least(t0, now()) - make_interval(days => 1 + floor(random() * 10)::int))
           returning id into aid;
           if st = 'completed' then perform app.demo_bill(aid, d < today - 2); end if;
           m := m + v.minutes;

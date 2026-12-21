@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { enablePatientData, invite, removeMember, saveBusiness, setRole, tick } from "@/lib/act/settings";
+import Link from "next/link";
+import { enablePatientData, invite, removeMember, saveBusiness, setPublicPage, setRole, tick } from "@/lib/act/settings";
 import { LEADS } from "@/lib/act/run";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, when } from "@/lib/format";
@@ -154,6 +155,41 @@ export default async function Settings({ params }: { params: Promise<{ ws: strin
                 <Submit>Save</Submit>
               </div>
             </ActionForm>
+          </section>
+
+          <section className="section">
+            <div className="section-head">
+              <h2>Your public page</h2>
+              <span className="aside">{ws.public_page || ws.is_demo ? "On" : "Off"}</span>
+            </div>
+            <p>
+              {ws.industry === "restaurant"
+                ? "Customers order ahead for pickup. Orders land on the board as online orders, paid at the window."
+                : ws.industry === "contractor"
+                  ? "People ask for a free estimate. Requests land as leads on the job board, with a message in the inbox."
+                  : ws.industry === "clinic"
+                    ? "Patients book their own visits into open times. Bookings land on the schedule marked as booked online."
+                    : "Members and new people book sessions into open times. Bookings land on the schedule marked as booked online."}
+            </p>
+            {ws.industry === "clinic" && !ws.phi_enabled && !ws.is_demo ? (
+              <p className="small quiet" style={{ marginTop: 8 }}>
+                Online booking opens once the privacy checklist below is done. Until then the page shows your hours and phone number.
+              </p>
+            ) : null}
+            <div className="actions" style={{ marginTop: 12 }}>
+              {ws.public_page || ws.is_demo ? (
+                <Link href={`/p/${ws.slug}`} className="btn ghost" target="_blank">
+                  Open the page
+                </Link>
+              ) : null}
+              {ws.is_demo ? (
+                <span className="small quiet">Demos always have theirs on.</span>
+              ) : (
+                <ActionButton action={setPublicPage.bind(null, slug, !ws.public_page)} className={ws.public_page ? "btn ghost" : "btn"}>
+                  {ws.public_page ? "Turn it off" : "Turn it on"}
+                </ActionButton>
+              )}
+            </div>
           </section>
 
           {ws.industry === "clinic" ? (

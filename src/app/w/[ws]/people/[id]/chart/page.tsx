@@ -620,7 +620,7 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                           <label className="field">
                             What the insurer said
                             <select name="status" defaultValue="active">
-                              <option value="active">Covered on the visit date</option>
+                              <option value="active">Covered</option>
                               <option value="inactive">Not covered</option>
                             </select>
                           </label>

@@ -77,7 +77,7 @@ export async function todaysAppointments({ supabase, ws, today }: Ctx, day = tod
     supabase.from("staff").select("id, name, title, color").eq("workspace_id", ws.id).eq("bookable", true).eq("active", true).order("created_at"),
     supabase
       .from("appointments")
-      .select("id, staff_id, starts_at, ends_at, status, title, price, contact:contacts(id, first_name, last_name), service:services(name)")
+      .select("id, staff_id, starts_at, ends_at, status, title, price, source, contact:contacts(id, first_name, last_name), service:services(name)")
       .eq("workspace_id", ws.id)
       .gte("starts_at", start.toISOString())
       .lt("starts_at", end.toISOString())

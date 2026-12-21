@@ -397,6 +397,105 @@ describe("billing and coding", () => {
   });
 });
 
+describe("the front door", () => {
+  const anon = <T,>(fn: () => Promise<T>) => as(null, fn);
+  const slug: Record<string, string> = {};
+  beforeAll(async () => {
+    for (const r of await q("select industry, slug from public.workspaces where is_demo")) slug[r.industry as string] = r.slug as string;
+    await q("insert into public.workspaces (name, slug, industry) values ('Closed Shop', 'closed-shop', 'restaurant')");
+  });
+
+  it("shows the public what each business offers, and nothing of a business that hasn't opened its page", async () => {
+    const clinic = (await anon(() => one("select public.storefront($1) s", [slug.clinic]))).s as Row;
+    expect(clinic).toMatchObject({ name: "Larkspur Family Medicine", books: true });
+    expect((clinic.services as Row[]).map((x) => x.name)).toContain("New patient visit");
+    const coffee = (await anon(() => one("select public.storefront($1) s", [slug.restaurant]))).s as Row;
+    expect((coffee.menu as Row[]).length).toBeGreaterThan(5);
+    expect(coffee.services).toEqual([]);
+    expect((await anon(() => one("select public.storefront('closed-shop') s"))).s).toBeNull();
+    expect(await anon(() => q("select * from public.appointments limit 1"))).toEqual([]);
+    expect(await anon(() => q("select * from public.contacts limit 1"))).toEqual([]);
+  });
+
+  it("books an open time, once, and finds the patient already on file", async () => {
+    const day = (
+      await one(
+        `select d::date::text d from generate_series(current_date + 2, current_date + 9, interval '1 day') d, public.workspaces w
+          where w.id = $1 and jsonb_typeof(w.hours -> extract(dow from d)::int) = 'array' order by d limit 1`,
+        [demo.clinic.ws],
+      )
+    ).d as string;
+    const svc = (await one("select id from public.services where workspace_id = $1 and name = 'Sick visit'", [demo.clinic.ws])).id as string;
+    const times = (await anon(() => one("select public.open_times($1, $2, $3) t", [slug.clinic, svc, day]))).t as Row[];
+    expect(times.length).toBeGreaterThan(3);
+    const known = await one("select first_name, last_name, phone, dob::text from public.contacts where workspace_id = $1 and phone is not null and dob is not null limit 1", [demo.clinic.ws]);
+    const booking = { service_id: svc, starts_at: times[0].at, first_name: known.first_name, last_name: known.last_name, phone: `(${String(known.phone).slice(0, 3)}) ${String(known.phone).slice(3)}`, dob: known.dob };
+    await expect(anon(() => q("select public.book_online($1, $2)", [slug.clinic, JSON.stringify({ ...booking, dob: "" })]))).rejects.toThrow(/date of birth/);
+    await expect(anon(() => q("select public.book_online($1, $2)", [slug.clinic, JSON.stringify({ ...booking, website: "http://spam" })]))).rejects.toThrow(/didn't go through/);
+    const before = Number((await one("select count(*) n from public.contacts where workspace_id = $1", [demo.clinic.ws])).n);
+    const r = (await anon(() => one("select public.book_online($1, $2) r", [slug.clinic, JSON.stringify(booking)]))).r as Row;
+    expect(r).toMatchObject({ service: "Sick visit", minutes: 20 });
+    const a = await one("select source, status, contact_id from public.appointments where workspace_id = $1 and starts_at = $2 and source = 'web'", [demo.clinic.ws, times[0].at]);
+    expect(a).toMatchObject({ source: "web", status: "booked" });
+    expect(Number((await one("select count(*) n from public.contacts where workspace_id = $1", [demo.clinic.ws])).n)).toBe(before);
+    const again = (await anon(() => one("select public.open_times($1, $2, $3) t", [slug.clinic, svc, day]))).t as Row[];
+    const left = again.find((t) => t.at === times[0].at);
+    expect(((left?.staff as Row[]) ?? []).length).toBeLessThan((times[0].staff as Row[]).length);
+  });
+
+  it("takes an order at the menu's prices, whatever the page says", async () => {
+    // Open all day, somewhere it's daytime now, so the test doesn't depend on the clock.
+    await q(
+      `update public.workspaces set hours = '[[0,1439],[0,1439],[0,1439],[0,1439],[0,1439],[0,1439],[0,1439]]',
+              timezone = (select tz from unnest(array['America/Chicago', 'Europe/London', 'Asia/Tokyo', 'Australia/Sydney', 'Asia/Kolkata', 'America/Los_Angeles']) tz
+                           where extract(hour from now() at time zone tz) between 8 and 20 limit 1)
+        where id = $1`,
+      [demo.restaurant.ws],
+    );
+    const item = await one("select id, price::float from public.menu_items where workspace_id = $1 and active order by price desc limit 1", [demo.restaurant.ws]);
+    const r = (
+      await anon(() =>
+        one("select public.order_ahead($1, $2) r", [slug.restaurant, JSON.stringify({ first_name: "Pat", phone: "210-555-0199", items: [{ id: item.id, qty: 2, price: 0.01 }] })]),
+      )
+    ).r as Row;
+    expect(Number(r.subtotal)).toBe(Number(item.price) * 2);
+    const o = await one("select channel, status, phone, customer_name from public.orders where workspace_id = $1 and number = $2", [demo.restaurant.ws, r.number]);
+    expect(o).toEqual({ channel: "online", status: "new", phone: "2105550199", customer_name: "Pat" });
+    await expect(anon(() => q("select public.order_ahead($1, $2)", [slug.restaurant, JSON.stringify({ first_name: "Pat", phone: "2105550199", items: [] })]))).rejects.toThrow(
+      /Add something/,
+    );
+    await expect(anon(() => q("select public.order_ahead('closed-shop', '{}')"))).rejects.toThrow(/doesn't take orders/);
+  });
+
+  it("turns an estimate request into a lead with a message", async () => {
+    const r = (
+      await anon(() =>
+        one("select public.request_estimate($1, $2) r", [
+          slug.contractor,
+          JSON.stringify({ first_name: "Dana", last_name: "Ruiz", phone: "2105550142", address: "118 Mesquite Ln, San Antonio", kind: "Roof repair", details: "Shingles blew off after the storm." }),
+        ]),
+      )
+    ).r as Row;
+    const j = await one("select stage, source, title from public.jobs where workspace_id = $1 and number = $2", [demo.contractor.ws, r.number]);
+    expect(j).toEqual({ stage: "lead", source: "web", title: "Roof repair, 118 Mesquite Ln" });
+    expect((await one("select body from public.messages where workspace_id = $1 order by created_at desc limit 1", [demo.contractor.ws])).body).toMatch(/Shingles blew off/);
+  });
+
+  it("slows down a flood from one number", async () => {
+    const svc = (await one("select id from public.services where workspace_id = $1 and name = 'Personal training'", [demo.wellness.ws])).id as string;
+    const tries: string[] = [];
+    for (let i = 0; i < 6 && tries.length < 4; i++) {
+      const day = (await one("select (current_date + $1::int)::text d", [3 + i])).d as string;
+      const t = ((await anon(() => one("select public.open_times($1, $2, $3) t", [slug.wellness, svc, day]))).t as Row[])[0];
+      if (!t) continue;
+      tries.push(t.at as string);
+    }
+    const base = { service_id: svc, first_name: "Flo", last_name: "Odd", phone: "2105550177" };
+    for (const at of tries.slice(0, 3)) await anon(() => q("select public.book_online($1, $2)", [slug.wellness, JSON.stringify({ ...base, starts_at: at })]));
+    await expect(anon(() => q("select public.book_online($1, $2)", [slug.wellness, JSON.stringify({ ...base, starts_at: tries[3] })]))).rejects.toThrow(/a lot from one number/);
+  });
+});
+
 describe("getting people in", () => {
   it("sets up the first admin once, with the code", async () => {
     await q("insert into app.settings values ('setup_code_hash', extensions.crypt('open-sesame-42', extensions.gen_salt('bf')))");

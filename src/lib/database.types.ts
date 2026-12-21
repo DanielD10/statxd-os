@@ -1008,6 +1008,7 @@ export type Database = {
           crew: string[];
           notes: string;
           created_at: string;
+          source: string;
         };
         Insert: {
           id?: string;
@@ -1024,6 +1025,7 @@ export type Database = {
           crew?: string[];
           notes?: string;
           created_at?: string;
+          source?: string;
         };
         Update: {
           id?: string;
@@ -1040,6 +1042,7 @@ export type Database = {
           crew?: string[];
           notes?: string;
           created_at?: string;
+          source?: string;
         };
         Relationships: [
           { foreignKeyName: "jobs_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -1296,6 +1299,8 @@ export type Database = {
           paid: boolean;
           stock_applied: boolean;
           notes: string;
+          pickup_at: string | null;
+          phone: string | null;
         };
         Insert: {
           id?: string;
@@ -1313,6 +1318,8 @@ export type Database = {
           paid?: boolean;
           stock_applied?: boolean;
           notes?: string;
+          pickup_at?: string | null;
+          phone?: string | null;
         };
         Update: {
           id?: string;
@@ -1330,6 +1337,8 @@ export type Database = {
           paid?: boolean;
           stock_applied?: boolean;
           notes?: string;
+          pickup_at?: string | null;
+          phone?: string | null;
         };
         Relationships: [
           { foreignKeyName: "orders_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -2006,6 +2015,7 @@ export type Database = {
           phi_enabled: boolean;
           is_demo: boolean;
           created_at: string;
+          public_page: boolean;
         };
         Insert: {
           id?: string;
@@ -2021,6 +2031,7 @@ export type Database = {
           phi_enabled?: boolean;
           is_demo?: boolean;
           created_at?: string;
+          public_page?: boolean;
         };
         Update: {
           id?: string;
@@ -2036,6 +2047,7 @@ export type Database = {
           phi_enabled?: boolean;
           is_demo?: boolean;
           created_at?: string;
+          public_page?: boolean;
         };
         Relationships: [
         ];
@@ -2047,6 +2059,7 @@ export type Database = {
       batch_file: { Args: { p_batch: string; p_file: string }; Returns: undefined };
       bill_self_pay: { Args: { p_encounter: string; p_codes: string[] }; Returns: string };
       billing_counts: { Args: { p_ws: string }; Returns: Json };
+      book_online: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       bootstrap_admin: { Args: { p_code: string; p_email: string; p_password: string; p_name: string }; Returns: string };
       change_stock: { Args: { p_item: string; p_reason: string; p_qty: number; p_note?: string }; Returns: undefined };
       chart_action: { Args: { p_contact: string; p_kind: string; p_data: Json }; Returns: Json };
@@ -2072,11 +2085,15 @@ export type Database = {
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
       my_workspaces: { Args: never; Returns: Json };
+      open_times: { Args: { p_slug: string; p_service: string; p_day: string }; Returns: Json };
+      order_ahead: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
+      request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       setup_open: { Args: never; Returns: boolean };
+      storefront: { Args: { p_slug: string }; Returns: Json };
     };
     Enums: {
       industry: "clinic" | "restaurant" | "contractor" | "wellness";

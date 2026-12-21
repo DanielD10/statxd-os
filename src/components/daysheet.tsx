@@ -10,6 +10,7 @@ export type SheetAppt = {
   ends_at: string;
   status: string;
   title: string;
+  source?: string;
   contact: { first_name: string; last_name: string } | null;
   service: { name: string } | null;
 };
@@ -96,6 +97,7 @@ export function DaySheet({
                     {clock(st)}
                     {short ? "" : ` ${a.service?.name ?? a.title}`}
                     {a.status === "no_show" ? ", no-show" : a.status === "checked_in" ? ", here" : ""}
+                    {a.source === "web" && !short ? ", booked online" : ""}
                   </span>
                 </Link>
               );
