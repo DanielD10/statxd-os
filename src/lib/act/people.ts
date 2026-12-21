@@ -1,0 +1,52 @@
+"use server";
+
+import { digits, done, maybe, must, text } from "@/lib/actions";
+import { run } from "@/lib/act/run";
+
+function fields(fd: FormData) {
+  const lang = text(fd, "lang") === "es" ? "es" : "en";
+  return {
+    first_name: text(fd, "first_name"),
+    last_name: text(fd, "last_name"),
+    phone: digits(maybe(fd, "phone")),
+    email: maybe(fd, "email")?.toLowerCase() ?? null,
+    dob: maybe(fd, "dob"),
+    address: maybe(fd, "address"),
+    lang,
+    notes: text(fd, "notes"),
+  };
+}
+
+export async function addPerson(slug: string, fd: FormData) {
+  return run(slug, async ({ supabase, ws, base, words }) => {
+    const f = fields(fd);
+    if (!f.first_name) throw new Error("A first name is needed.");
+    const row = must(await supabase.from("contacts").insert({ workspace_id: ws.id, ...f }).select("id").single());
+    return done(`Added. Opening the ${words.person} record.`, `${base}/people/${row.id}`);
+  });
+}
+
+export async function savePerson(slug: string, id: string, fd: FormData) {
+  return run(slug, async ({ supabase }) => {
+    const f = fields(fd);
+    if (!f.first_name) throw new Error("A first name is needed.");
+    must(await supabase.from("contacts").update(f).eq("id", id));
+    return "Saved.";
+  });
+}
+
+export async function archivePerson(slug: string, id: string, archived: boolean) {
+  return run(slug, async ({ supabase, base }) => {
+    must(await supabase.from("contacts").update({ archived }).eq("id", id));
+    return archived ? done("Archived.", `${base}/people`) : "Back on the list.";
+  });
+}
+
+export async function sendMessage(slug: string, contactId: string, fd: FormData) {
+  return run(slug, async ({ supabase, ws }) => {
+    const body = text(fd, "body");
+    if (!body) throw new Error("Write a message first.");
+    must(await supabase.from("messages").insert({ workspace_id: ws.id, contact_id: contactId, direction: "out", body, by_aide: false }));
+    return "Logged. (Texting goes live once a phone number is connected.)";
+  });
+}

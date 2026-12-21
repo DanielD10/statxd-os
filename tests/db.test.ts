@@ -1,0 +1,316 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * The database's promises, checked against the real migrations on an
+ * in-memory Postgres: tenants can't see each other, roles see only what
+ * they should, charts can only be read through the logged function,
+ * stock follows its moves, and the demo builds itself.
+ */
+
+const db = new PGlite({ extensions: { pgcrypto, btree_gist } });
+
+/* Just enough of Supabase for the migrations to run as they do there. */
+const SUPABASE = `
+create role anon nologin; create role authenticated nologin;
+create schema auth;
+create table auth.users (instance_id uuid, id uuid primary key, aud text, role text, email text unique, encrypted_password text,
+  email_confirmed_at timestamptz, raw_app_meta_data jsonb, raw_user_meta_data jsonb, created_at timestamptz, updated_at timestamptz,
+  confirmation_token text, recovery_token text, email_change_token_new text, email_change text);
+create table auth.identities (id uuid primary key, user_id uuid references auth.users (id) on delete cascade, provider_id text,
+  identity_data jsonb, provider text, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant usage on schema auth to anon, authenticated; grant usage on schema public to anon, authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
+`;
+
+type Row = Record<string, unknown>;
+const q = async (sql: string, params: unknown[] = []) => (await db.query<Row>(sql, params)).rows;
+const one = async (sql: string, params: unknown[] = []) => (await q(sql, params))[0];
+
+/** Runs as a signed-in user, the way PostgREST would. */
+async function as<T>(user: string | null, fn: () => Promise<T>): Promise<T> {
+  await db.exec(`set role ${user ? "authenticated" : "anon"}`);
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user ?? ""]);
+  try {
+    return await fn();
+  } finally {
+    await db.exec("reset role");
+    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+  }
+}
+
+const demo: Record<string, { user: string; ws: string }> = {};
+
+beforeAll(async () => {
+  await db.exec(SUPABASE);
+  const dir = join(__dirname, "..", "supabase", "migrations");
+  for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(join(dir, f), "utf8"));
+  for (const r of await q("select industry, user_id, workspace_id from public.demo_accounts"))
+    demo[r.industry as string] = { user: r.user_id as string, ws: r.workspace_id as string };
+}, 120_000);
+
+describe("the demos", () => {
+  it("builds four working businesses", async () => {
+    expect(Object.keys(demo).sort()).toEqual(["clinic", "contractor", "restaurant", "wellness"]);
+    const counts = await q(`
+      select w.industry,
+        (select count(*) from public.contacts c where c.workspace_id = w.id)::int as contacts,
+        (select count(*) from public.appointments a where a.workspace_id = w.id)::int as appts,
+        (select count(*) from public.items i where i.workspace_id = w.id)::int as items,
+        (select count(*) from public.invoices v where v.workspace_id = w.id)::int as invoices
+      from public.workspaces w order by w.industry`);
+    const people: Record<string, number> = { clinic: 236, restaurant: 36, contractor: 36, wellness: 94 };
+    for (const c of counts) {
+      expect(c.contacts as number).toBeGreaterThanOrEqual(people[c.industry as string]);
+      expect(c.items as number).toBeGreaterThan(4);
+    }
+    const clinic = counts.find((c) => c.industry === "clinic")!;
+    expect(clinic.appts as number).toBeGreaterThan(60);
+    // Notes fit the visit: no strep throat at a blood pressure follow-up, two left to sign.
+    expect(await one("select count(*)::int n from public.encounters where status = 'open'")).toEqual({ n: 2 });
+    const mismatch = await one(`select count(*)::int n from public.encounters e join public.clinical_notes n on n.encounter_id = e.id
+                                 join public.problems p on p.contact_id = e.contact_id
+                                where e.visit_type = 'Follow-up visit' and n.codes -> 0 ->> 'code' <> p.icd10`);
+    expect(mismatch.n).toBe(0);
+    const repeatNew = await one(`select count(*)::int n from (select e.contact_id from public.encounters e where e.visit_type = 'New patient visit' group by 1 having count(*) > 1) x`);
+    expect(repeatNew.n).toBe(0);
+    const orders = await one(`select count(*)::int n, count(*) filter (where stock_applied)::int applied from public.orders`);
+    expect(orders.n as number).toBeGreaterThan(50);
+    expect(orders.applied as number).toBeGreaterThan(40);
+    // Ingredients came off the shelf as the orders were finished.
+    const milk = await one(`select on_hand::float from public.items where name = 'Whole milk'`);
+    expect(milk.on_hand as number).toBeLessThan(30);
+    // And some of it ran low, which is what the reorder list is for.
+    const low = await one(`select count(*)::int n from public.items i join public.workspaces w on w.id = i.workspace_id where w.industry = 'restaurant' and i.on_hand <= i.reorder_point`);
+    expect(low.n as number).toBeGreaterThan(1);
+    // The audit log isn't flooded by the seed.
+    expect(await one("select count(*)::int n from public.audit_log")).toEqual({ n: 0 });
+  });
+});
+
+describe("walls between businesses", () => {
+  it("shows a member their workspace and nothing else", async () => {
+    const mine = await as(demo.clinic.user, () => q("select distinct workspace_id from public.contacts"));
+    expect(mine).toEqual([{ workspace_id: demo.clinic.ws }]);
+    const theirs = await as(demo.clinic.user, () => q("select count(*)::int n from public.items where workspace_id = $1", [demo.restaurant.ws]));
+    expect(theirs[0].n).toBe(0);
+    await expect(
+      as(demo.clinic.user, () => q("insert into public.contacts (workspace_id, first_name) values ($1, 'Intruder')", [demo.restaurant.ws])),
+    ).rejects.toThrow(/row-level security/);
+    expect(await as(null, () => q("select count(*)::int n from public.contacts"))).toEqual([{ n: 0 }]);
+  });
+});
+
+describe("the chart", () => {
+  let patient = "";
+  beforeAll(async () => {
+    patient = (await one("select contact_id from public.medications where workspace_id = $1 limit 1", [demo.clinic.ws])).contact_id as string;
+  });
+
+  it("can't be read around the logged function", async () => {
+    await expect(as(demo.clinic.user, () => q("select * from public.clinical_notes limit 1"))).rejects.toThrow(/permission denied/);
+    await expect(as(demo.clinic.user, () => q("select * from public.medications limit 1"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("opens through get_chart, and every opening is logged", async () => {
+    const chart = (await as(demo.clinic.user, () => one("select public.get_chart($1) c", [patient]))).c as Row;
+    expect(chart.role).toBe("owner");
+    expect((chart.medications as unknown[]).length).toBeGreaterThan(0);
+    const log = await one("select action, table_name, row_id, changed from public.audit_log where action = 'view' order by id desc limit 1");
+    expect(log).toMatchObject({ action: "view", table_name: "chart", row_id: patient });
+  });
+
+  it("shows the front desk the front office and not the medicine", async () => {
+    const desk = (await one("select app.create_auth_user('desk@example.com', 'front-desk-pass', 'Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'front_desk')", [demo.clinic.ws, desk]);
+    const chart = (await as(desk, () => one("select public.get_chart($1) c", [patient]))).c as Row;
+    expect(chart.insurance).toBeDefined();
+    expect(chart.medications).toBeUndefined();
+    expect(((chart.encounters as Row[])[0] ?? {}).note ?? null).toBeNull();
+    await expect(as(desk, () => q("select public.chart_action($1, 'allergy', '{\"substance\":\"Latex\"}')", [patient]))).rejects.toThrow(/Only providers/);
+    await as(desk, () => q("select public.chart_action($1, 'refill_request', '{\"medication\":\"Lisinopril 10 mg\",\"pharmacy\":\"Walgreens\"}')", [patient]));
+  });
+
+  it("lists the refills and unsigned notes waiting, by role, and logs the look", async () => {
+    const full = (await as(demo.clinic.user, () => one("select public.clinic_queue($1) q", [demo.clinic.ws]))).q as Row;
+    expect((full.refills as unknown[]).length).toBeGreaterThan(2);
+    const desk = (await one("select id from auth.users where email = 'desk@example.com'")).id as string;
+    const front = (await as(desk, () => one("select public.clinic_queue($1) q", [demo.clinic.ws]))).q as Row;
+    expect(front.unsigned).toEqual([]);
+    expect(await one("select changed from public.audit_log where table_name = 'clinic_queue' order by id desc limit 1")).toEqual({ changed: ["refills"] });
+    await expect(as(demo.restaurant.user, () => q("select public.clinic_queue($1)", [demo.clinic.ws]))).rejects.toThrow(/can't open charts/);
+  });
+
+  it("keeps the engine room shut", async () => {
+    await expect(as(demo.clinic.user, () => q("select app.estimate_to_invoice(gen_random_uuid())"))).rejects.toThrow(/permission denied/);
+    await expect(as(demo.clinic.user, () => q("select app.seed_demo($1)", [demo.restaurant.ws]))).rejects.toThrow(/permission denied/);
+  });
+
+  it("locks a signed note; corrections are addenda", async () => {
+    const enc = (await as(demo.clinic.user, () => one("select public.chart_action($1, 'encounter', '{\"visit_type\":\"Sick visit\"}') r", [patient]))).r as Row;
+    const encounter = (await one("select id from public.encounters where contact_id = $1 order by started_at desc limit 1", [patient])).id;
+    expect(enc.id).toBeTruthy();
+    await expect(as(demo.clinic.user, () => q("select public.chart_action($1, 'note_sign', $2)", [patient, JSON.stringify({ encounter_id: encounter })]))).rejects.toThrow(
+      /assessment and a plan/,
+    );
+    await as(demo.clinic.user, () =>
+      q("select public.chart_action($1, 'note_sign', $2)", [patient, JSON.stringify({ encounter_id: encounter, assessment: "Viral URI.", plan: "Fluids, rest." })]),
+    );
+    await expect(as(demo.clinic.user, () => q("select public.chart_action($1, 'note_save', $2)", [patient, JSON.stringify({ encounter_id: encounter, plan: "Changed" })]))).rejects.toThrow(
+      /signed/,
+    );
+    await as(demo.clinic.user, () => q("select public.chart_action($1, 'addendum', $2)", [patient, JSON.stringify({ encounter_id: encounter, text: "Called back, improving." })]));
+    const n = await one("select status, jsonb_array_length(addenda) a from public.clinical_notes where encounter_id = $1", [encounter]);
+    expect(n).toEqual({ status: "signed", a: 1 });
+  });
+
+  it("gives a vaccine from the soonest-expiring good lot, never an expired one", async () => {
+    const flu = (await one("select id, on_hand::float from public.items where workspace_id = $1 and sku = 'VAC-FLU'", [demo.clinic.ws])) as Row;
+    await as(demo.clinic.user, () => q("select public.chart_action($1, 'immunization', $2)", [patient, JSON.stringify({ item_id: flu.id, site: "Left deltoid" })]));
+    const shot = await one("select lot from public.immunizations where contact_id = $1 order by given_at desc limit 1", [patient]);
+    expect(shot.lot).toBe("FLU-A231");
+    expect((await one("select on_hand::float from public.items where id = $1", [flu.id])).on_hand).toBe((flu.on_hand as number) - 1);
+    // The strep tests: five are in an expired lot and can't be used.
+    const strep = (await one("select id from public.items where workspace_id = $1 and sku = 'LAB-STREP'", [demo.clinic.ws])).id;
+    await expect(as(demo.clinic.user, () => q("select public.change_stock($1, 'use', 15)", [strep]))).rejects.toThrow(/Not enough unexpired/);
+  });
+});
+
+describe("operations", () => {
+  it("refuses a double booking", async () => {
+    const a = await one("select * from public.appointments where workspace_id = $1 and status = 'booked' limit 1", [demo.clinic.ws]);
+    await expect(
+      as(demo.clinic.user, () =>
+        q("insert into public.appointments (workspace_id, staff_id, starts_at, ends_at) values ($1, $2, $3, $4)", [demo.clinic.ws, a.staff_id, a.starts_at, a.ends_at]),
+      ),
+    ).rejects.toThrow(/conflicting key value|exclusion/);
+  });
+
+  it("bills a finished appointment and marks the invoice paid when it's paid", async () => {
+    const a = await one("select id from public.appointments where workspace_id = $1 and status = 'booked' limit 1", [demo.wellness.ws]);
+    const inv = (await as(demo.wellness.user, () => one("select public.complete_appointment($1) id", [a.id]))).id as string;
+    const before = await one("select status, total::float from public.invoices where id = $1", [inv]);
+    expect(before.status).toBe("open");
+    await as(demo.wellness.user, () => q("insert into public.payments (workspace_id, invoice_id, amount) values ($1, $2, $3)", [demo.wellness.ws, inv, before.total]));
+    expect((await one("select status from public.invoices where id = $1", [inv])).status).toBe("paid");
+  });
+
+  it("drafts reorders for low stock and receives them", async () => {
+    const n = (await as(demo.restaurant.user, () => one("select public.draft_reorders($1) n", [demo.restaurant.ws]))).n as number;
+    expect(n).toBeGreaterThan(0);
+    const po = await one("select id from public.purchase_orders where workspace_id = $1 and status = 'draft' limit 1", [demo.restaurant.ws]);
+    await as(demo.restaurant.user, () => q("select public.receive_po($1)", [po.id]));
+    expect((await one("select status from public.purchase_orders where id = $1", [po.id])).status).toBe("received");
+  });
+
+  it("checks members in, and turns away the lapsed", async () => {
+    const ok = await one(
+      `select m.contact_id from public.memberships m join public.membership_plans p on p.id = m.plan_id
+        where m.workspace_id = $1 and m.status = 'active' and p.period = 'month' and m.renews_on >= current_date
+          and not exists (select 1 from public.check_ins c where c.contact_id = m.contact_id and c.at > now() - interval '2 hours') limit 1`,
+      [demo.wellness.ws],
+    );
+    const res = (await as(demo.wellness.user, () => one("select public.check_in($1) r", [ok.contact_id]))).r as Row;
+    expect(res.ok).toBe(true);
+    const again = (await as(demo.wellness.user, () => one("select public.check_in($1) r", [ok.contact_id]))).r as Row;
+    expect(again).toMatchObject({ ok: false, reason: expect.stringMatching(/Already checked in/) });
+  });
+
+  it("logs writes with who made them", async () => {
+    await as(demo.contractor.user, () => q("update public.jobs set stage = 'estimating' where workspace_id = $1 and stage = 'lead'", [demo.contractor.ws]));
+    const log = await one("select user_id, action, table_name, changed from public.audit_log where table_name = 'jobs' order by id desc limit 1");
+    expect(log).toMatchObject({ user_id: demo.contractor.user, action: "update", changed: ["stage"] });
+  });
+
+  it("can't be talked out of logging by a signed-in user", async () => {
+    const before = (await one("select count(*)::int n from public.audit_log")).n as number;
+    await as(demo.contractor.user, async () => {
+      await q("select set_config('app.seeding', 'on', false)");
+      await q("update public.jobs set notes = 'quiet change' where workspace_id = $1 and stage = 'estimating'", [demo.contractor.ws]);
+      await q("select set_config('app.seeding', 'off', false)");
+    });
+    expect((await one("select count(*)::int n from public.audit_log")).n as number).toBeGreaterThan(before);
+  });
+});
+
+describe("getting people in", () => {
+  it("sets up the first admin once, with the code", async () => {
+    await q("insert into app.settings values ('setup_code_hash', extensions.crypt('open-sesame-42', extensions.gen_salt('bf')))");
+    await expect(as(null, () => q("select public.bootstrap_admin('wrong', 'a@example.com', 'long-password-1', 'A')"))).rejects.toThrow(/setup code/);
+    const admin = (await as(null, () => one("select public.bootstrap_admin('open-sesame-42', 'admin@example.com', 'long-password-1', 'Admin') id"))).id as string;
+    await expect(as(null, () => q("select public.bootstrap_admin('open-sesame-42', 'b@example.com', 'long-password-1', 'B')"))).rejects.toThrow(/already done/);
+
+    // The admin onboards a client and hands the owner a link.
+    const made = (await as(admin, () => one("select public.create_workspace('Fellows Massage', 'wellness', 'fellows-massage', 'owner@example.com') r"))).r as Row;
+    const info = (await as(null, () => one("select public.invite_info($1) i", [made.token]))).i as Row;
+    expect(info).toMatchObject({ workspace: "Fellows Massage", role: "owner", valid: true, has_account: false });
+    const joined = (await as(null, () => one("select public.accept_invite($1, 'a-good-password', 'Owner') r", [made.token]))).r as Row;
+    expect(joined).toEqual({ email: "owner@example.com", slug: "fellows-massage" });
+    await expect(as(null, () => q("select public.accept_invite($1, 'a-good-password', 'Owner')", [made.token]))).rejects.toThrow(/expired or been used/);
+    // And the stored hash is all there is: the token itself is nowhere in the table.
+    expect(await one("select count(*)::int n from public.invitations where token_hash = $1", [made.token])).toEqual({ n: 0 });
+  });
+
+  it("won't invite into a demo, and resets demo passwords on the way in", async () => {
+    await expect(as(demo.clinic.user, () => q("select public.create_invite($1, 'x@example.com', 'staff')", [demo.clinic.ws]))).rejects.toThrow(/turned off in the demo/);
+    await expect(as(null, () => q("select public.demo_prepare('clinic', 'demo-password-123')"))).rejects.toThrow(/isn't set up/);
+    await q("insert into app.settings values ('demo_password_hash', extensions.crypt('demo-password-123', extensions.gen_salt('bf')))");
+    await expect(as(null, () => q("select public.demo_prepare('clinic', 'guessing-at-it')"))).rejects.toThrow(/isn't set up/);
+    // A visitor changed the demo's email; the next one still gets in.
+    await q("update auth.users set email = 'vandal@example.com' where id = $1", [demo.clinic.user]);
+    const email = (await as(null, () => one("select public.demo_prepare('clinic', 'demo-password-123') e"))).e;
+    expect(email).toBe("demo.clinic@example.com");
+    expect((await one("select email from auth.users where id = $1", [demo.clinic.user])).email).toBe("demo.clinic@example.com");
+  });
+
+  it("keeps a demo's name and privacy settings, and always leaves an owner", async () => {
+    await expect(as(demo.clinic.user, () => q("update public.workspaces set name = 'Graffiti' where id = $1", [demo.clinic.ws]))).rejects.toThrow(/keeps its name/);
+    await as(demo.clinic.user, () => q("update public.workspaces set phone = '2105550199' where id = $1", [demo.clinic.ws]));
+    await expect(as(demo.clinic.user, () => q("update public.members set role = 'staff' where workspace_id = $1 and user_id = $2", [demo.clinic.ws, demo.clinic.user]))).rejects.toThrow(
+      /someone else an owner/,
+    );
+  });
+
+  it("won't take real patient data until the checklist is done, and only from the owner", async () => {
+    const owner = (await one("select user_id from public.members m join public.workspaces w on w.id = m.workspace_id where w.slug = 'fellows-massage'")).user_id as string;
+    const ws = (await one("select id from public.workspaces where slug = 'fellows-massage'")).id as string;
+    await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/7 left/);
+    for (const k of ["baa_database", "baa_hosting", "baa_vendors", "mfa", "risk_assessment", "policies", "backups"])
+      await as(owner, () => q("select public.set_compliance($1, $2, true)", [ws, k]));
+    await as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
+    await as(owner, () => q("select public.set_compliance($1, 'mfa', false)", [ws]));
+    expect((await one("select phi_enabled from public.workspaces where id = $1", [ws])).phi_enabled).toBe(false);
+    await expect(as(demo.clinic.user, () => q("select public.set_compliance($1, 'mfa', true)", [ws]))).rejects.toThrow(/Only the owner/);
+  });
+
+  it("catches the demos up to the clock without touching what visitors made", async () => {
+    const before = await one(`select count(*)::int n from public.orders where workspace_id = $1`, [demo.restaurant.ws]);
+    const mine = await as(demo.restaurant.user, () =>
+      one("insert into public.orders (workspace_id, customer_name, channel, status, placed_at) values ($1, 'Visitor', 'counter', 'new', now() - interval '40 minutes') returning id", [demo.restaurant.ws]),
+    );
+    const mark = (await one("select coalesce(max(id), 0)::int n from public.audit_log")).n;
+    await q("select app.top_up_demos()");
+    await q("select app.top_up_demos()");
+    expect((await one("select status from public.orders where id = $1", [mine.id])).status).toBe("new");
+    const after = await one(`select count(*)::int n from public.orders where workspace_id = $1`, [demo.restaurant.ws]);
+    expect(after.n as number).toBeGreaterThanOrEqual((before.n as number) + 1);
+    // Clinic visits that have ended are finished, billed and charted; none are left booked.
+    const stale = await one(`select count(*)::int n from public.appointments where workspace_id = $1 and status = 'booked' and ends_at < now() - interval '10 minutes'`, [demo.clinic.ws]);
+    expect(stale.n).toBe(0);
+    // ...and the catching-up doesn't flood the audit log.
+    expect(await one("select count(*)::int n from public.audit_log where id > $1", [mark])).toEqual({ n: 0 });
+  });
+
+  it("rebuilds the demos overnight", async () => {
+    await q("select app.reset_demos()");
+    const c = await one("select count(*)::int n from public.contacts where workspace_id = $1", [demo.clinic.ws]);
+    expect(c.n).toBeGreaterThan(200);
+  }, 60_000);
+});

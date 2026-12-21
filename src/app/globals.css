@@ -1,0 +1,1462 @@
+/*
+ * StatXD OS — the day sheet.
+ *
+ * The visual language comes from the paper a front desk already runs on:
+ * the ruled appointment book, the ledger with its red margin line, and the
+ * highlighter that marks what still needs doing. Hairline rules instead of
+ * boxed cards; a heavy rule under each page title; yellow only where
+ * something is waiting on a person. Archivo's width axis does the rest:
+ * wide for titles, regular for reading, narrow for the numbers.
+ */
+
+:root {
+  --paper: #f6f8fb;
+  --sheet: #ffffff;
+  --ink: #1c2633;
+  --ink-2: #485466;
+  --ink-3: #647085;
+  --rule: #d6deea;
+  --rule-2: #e9eef5;
+  --field: #bfcadb;
+  --blue: #2c52cf;
+  --blue-ink: #2141a8;
+  --blue-wash: #edf1fd;
+  --margin: #df6b67;
+  --mark: #ffe568;
+  --ok: #1d7347;
+  --danger: #b42318;
+  --danger-wash: #fdf0ee;
+
+  --font: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --wide: 122%;
+  --narrow: 90%;
+  --radius: 5px;
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 420;
+  font-stretch: 100%;
+  font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--blue);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--blue-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: var(--mark);
+}
+
+.num,
+.ledger,
+.figure,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet {
+  color: var(--ink-3);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ─────────────── the highlighter ─────────────── */
+
+/* A felt-tip swipe behind the words that need someone. Only for that. */
+.mark {
+  background:
+    linear-gradient(100deg, transparent 0.2em, var(--mark) 0.35em, var(--mark) calc(100% - 0.4em), transparent calc(100% - 0.15em));
+  border-radius: 0.25em 0.7em 0.3em 0.6em;
+  padding: 0.04em 0.4em;
+  margin: 0 -0.18em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--ink);
+}
+
+/* ─────────────── the shell ─────────────── */
+
+.app {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+  border-right: 1px solid var(--rule);
+}
+
+.rail-brand {
+  display: block;
+  padding: 22px 20px 18px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rail-brand b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 700;
+  font-stretch: 116%;
+  letter-spacing: -0.005em;
+}
+
+.rail-brand span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.rail-nav {
+  flex: 1;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+
+.rail-nav a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--rule-2);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-weight: 480;
+}
+
+.rail-nav a:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.rail-nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--ink);
+  background: var(--paper);
+}
+
+.rail-nav .count {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-foot {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-3);
+  display: grid;
+  gap: 8px;
+}
+
+.rail-foot strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.rail-foot form {
+  display: inline;
+}
+
+.rail-links {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.linkish {
+  font: inherit;
+  color: var(--blue);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.rail-menu {
+  display: none;
+}
+
+.main {
+  min-width: 0;
+  padding: 30px 40px 80px;
+}
+
+.page {
+  max-width: 1220px;
+}
+
+.notice {
+  margin: 0 0 22px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--margin);
+  background: var(--sheet);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.notice strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ─────────────── page heads ─────────────── */
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 28px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 26px;
+}
+
+.head h1 {
+  font-size: 34px;
+  line-height: 1.06;
+  font-weight: 720;
+  font-stretch: var(--wide);
+  letter-spacing: -0.012em;
+}
+
+.head .lede {
+  margin-top: 8px;
+  color: var(--ink-2);
+  max-width: 68ch;
+}
+
+.head .back {
+  display: inline-block;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ─────────────── sections and columns ─────────────── */
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 36px;
+  align-items: start;
+}
+
+.cols.even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.section + .section {
+  margin-top: 34px;
+}
+
+.section > h2,
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ink);
+  font-size: 15.5px;
+  font-weight: 660;
+  font-stretch: 108%;
+}
+
+.section-head h2 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.section-head .aside,
+.section > h2 .aside {
+  font-size: 13px;
+  font-weight: 450;
+  font-stretch: 100%;
+  color: var(--ink-3);
+}
+
+.lines > li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.lines > li > :first-child {
+  min-width: 0;
+}
+
+.lines .sub {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.lines .end {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: 18px 0;
+  color: var(--ink-3);
+}
+
+.empty a,
+.empty button {
+  margin-left: 2px;
+}
+
+/* figures: a short run of numbers across the top of a page */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  border-bottom: 1px solid var(--rule);
+  margin: -8px 0 28px;
+}
+
+.figures > div {
+  padding: 4px 18px 14px 0;
+}
+
+.figures > div + div {
+  padding-left: 18px;
+  border-left: 1px solid var(--rule-2);
+}
+
+.figures dt {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.figures dd {
+  font-size: 24px;
+  font-weight: 640;
+  font-stretch: 104%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ─────────────── the ledger (tables) ─────────────── */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-stretch: var(--narrow);
+  font-size: 14.5px;
+}
+
+.ledger th {
+  text-align: left;
+  font-weight: 560;
+  font-size: 13px;
+  color: var(--ink-3);
+  padding: 9px 14px 7px 0;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+.ledger td {
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--rule-2);
+  vertical-align: top;
+}
+
+.ledger tr:last-child td {
+  border-bottom-color: var(--rule);
+}
+
+.ledger .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger.middle td {
+  vertical-align: middle;
+}
+
+/* A fold-out that reads as a link: for small, frequent actions like an addendum. */
+.fold > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--blue);
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold[open] > summary {
+  color: var(--ink-3);
+}
+
+.fold > .form {
+  margin-top: 8px;
+}
+
+.ledger td a {
+  font-weight: 560;
+}
+
+.ledger .group td {
+  padding-top: 18px;
+  font-weight: 640;
+  font-stretch: 104%;
+  color: var(--ink);
+  border-bottom-color: var(--rule);
+}
+
+.ledger tfoot td {
+  font-weight: 640;
+  border-bottom: 0;
+  border-top: 1px solid var(--ink);
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+/* ─────────────── tags ─────────────── */
+
+.tag {
+  display: inline-block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 520;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  background: var(--sheet);
+}
+
+.tag.ok {
+  color: var(--ok);
+  border-color: #b9dcc8;
+}
+
+.tag.wait {
+  border-color: transparent;
+  background: var(--mark);
+  color: var(--ink);
+}
+
+.tag.bad {
+  color: var(--danger);
+  border-color: #f0c2bc;
+}
+
+.tag.off {
+  color: var(--ink-3);
+  border-style: dashed;
+}
+
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: 0;
+}
+
+/* ─────────────── buttons and forms ─────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--blue);
+  background: var(--blue);
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--blue-ink);
+  border-color: var(--blue-ink);
+  color: #fff;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.btn.ghost {
+  background: var(--sheet);
+  color: var(--blue);
+  border-color: var(--field);
+}
+
+.btn.ghost:hover {
+  border-color: var(--blue);
+  background: var(--blue-wash);
+  color: var(--blue-ink);
+}
+
+.btn.danger {
+  background: var(--sheet);
+  color: var(--danger);
+  border-color: #eab9b2;
+}
+
+.btn.danger:hover {
+  background: var(--danger-wash);
+}
+
+.btn.small {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+.btn.wide {
+  width: 100%;
+}
+
+.field {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--ink-2);
+  min-width: 0;
+}
+
+.field input,
+.field select,
+.field textarea,
+.input {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 420;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 76px;
+  line-height: 1.45;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+  border-color: var(--blue);
+}
+
+.field .hint {
+  font-weight: 420;
+  color: var(--ink-3);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14.5px;
+}
+
+.check input {
+  margin-top: 4px;
+  accent-color: var(--blue);
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.grid-2,
+.grid-3,
+.grid-4 {
+  display: grid;
+  gap: 12px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.inline {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.inline .field {
+  flex: 1 1 130px;
+}
+
+.form-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.status {
+  font-size: 13.5px;
+}
+
+.status.ok {
+  color: var(--ok);
+}
+
+.status.error {
+  color: var(--danger);
+}
+
+/* The drawer: a form folded away until someone asks for it. */
+.drawer {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.drawer + .drawer {
+  margin-top: 10px;
+}
+
+.drawer > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 14px;
+  font-weight: 600;
+  color: var(--blue);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.drawer > summary::after {
+  content: "+";
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.drawer[open] > summary {
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+}
+
+.drawer[open] > summary::after {
+  content: "–";
+}
+
+.drawer > .form,
+.drawer > .drawer-body {
+  padding: 14px;
+}
+
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+/* ─────────────── the day sheet ─────────────── */
+
+.daysheet {
+  --ppm: 2px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px repeat(var(--cols), minmax(150px, 1fr));
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.daysheet.compact {
+  --ppm: 1.3px;
+}
+
+.ds-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--ink);
+  background: var(--sheet);
+  font-weight: 620;
+  font-size: 14px;
+  font-stretch: 104%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-head small {
+  display: block;
+  font-weight: 450;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  font-stretch: 100%;
+}
+
+.ds-times,
+.ds-col {
+  position: relative;
+  height: calc(var(--span) * var(--ppm));
+  background-image:
+    repeating-linear-gradient(to bottom, var(--rule) 0 1px, transparent 1px calc(60 * var(--ppm))),
+    repeating-linear-gradient(to bottom, transparent 0 calc(30 * var(--ppm)), var(--rule-2) calc(30 * var(--ppm)) calc(30 * var(--ppm) + 1px), transparent calc(30 * var(--ppm) + 1px) calc(60 * var(--ppm)));
+}
+
+/* The red margin line of a ledger, between the hours and the day. */
+.ds-times {
+  border-right: 2px solid var(--margin);
+}
+
+.ds-col + .ds-col,
+.ds-head + .ds-head:not(:nth-child(2)) {
+  border-left: 1px solid var(--rule-2);
+}
+
+.ds-hour {
+  position: absolute;
+  right: 10px;
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  background: var(--sheet);
+  padding: 0 2px;
+}
+
+.ds-hour:first-child {
+  transform: none;
+}
+
+.ds-appt {
+  position: absolute;
+  left: 4px;
+  right: 6px;
+  overflow: hidden;
+  padding: 4px 8px 4px 9px;
+  border-radius: 3px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--c, var(--blue));
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ds-appt:hover {
+  border-color: var(--ink-3);
+  border-left-color: var(--c, var(--blue));
+  color: var(--ink);
+  z-index: 1;
+}
+
+.ds-appt b {
+  font-weight: 620;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-appt span {
+  display: block;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Too short for two lines: name and time on one. */
+.ds-appt.short {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ds-appt.short b,
+.ds-appt.short span {
+  display: inline;
+}
+
+.ds-appt.short b {
+  min-width: 0;
+}
+
+.ds-appt.short span {
+  flex: none;
+}
+
+.ds-appt.done {
+  background: var(--paper);
+}
+
+.ds-appt.done b {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.ds-appt.gone b {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+
+.ds-appt[aria-current="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: 0;
+}
+
+.ds-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--blue);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ds-now::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+.ds-closed {
+  grid-column: 1 / -1;
+  padding: 28px;
+  color: var(--ink-3);
+}
+
+.daynav {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* ─────────────── boards: tickets and jobs ─────────────── */
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(196px, 1fr));
+  gap: 18px;
+  overflow-x: auto;
+  align-items: start;
+  padding-bottom: 6px;
+}
+
+.board-col > h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+  font-weight: 660;
+  font-stretch: 108%;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ink);
+  margin-bottom: 10px;
+}
+
+.board-col > h2 span {
+  font-weight: 450;
+  font-size: 13px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket {
+  display: block;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.ticket + .ticket {
+  margin-top: 10px;
+}
+
+a.ticket:hover {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.ticket-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.ticket-top b {
+  font-size: 15px;
+  font-weight: 650;
+  font-stretch: 104%;
+}
+
+.ticket ul {
+  margin: 8px 0 10px;
+  font-size: 14px;
+}
+
+.ticket li {
+  display: flex;
+  gap: 8px;
+}
+
+.ticket li .q {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  min-width: 1.6em;
+}
+
+.ticket .meta {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* orders by hour: plain bars, ink on paper */
+.hours-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 132px;
+  padding-top: 12px;
+}
+
+.hours-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.hours-bar span {
+  width: 100%;
+  max-width: 34px;
+  min-height: 2px;
+  background: var(--ink);
+  border-radius: 2px 2px 0 0;
+}
+
+.hours-bar small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────── chart ─────────────── */
+
+.alert-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 0 12px;
+  margin: -14px 0 22px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+}
+
+.alert-strip b {
+  font-weight: 640;
+}
+
+.soap {
+  display: grid;
+  gap: 12px;
+}
+
+.soap dt {
+  font-weight: 640;
+  font-size: 13.5px;
+  font-stretch: 104%;
+}
+
+.soap dd {
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+
+.note {
+  padding: 16px 0 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.note-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.note-head b {
+  font-weight: 650;
+  font-stretch: 104%;
+}
+
+.addendum {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--rule);
+  font-size: 14px;
+}
+
+/* ─────────────── landing and sign-in ─────────────── */
+
+.door-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.door-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 26px 0 0;
+}
+
+.wordmark {
+  font-weight: 760;
+  font-stretch: 125%;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wordmark span {
+  font-weight: 420;
+  color: var(--ink-3);
+}
+
+.hero {
+  padding: 72px 0 40px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.hero h1 {
+  font-size: clamp(40px, 6.4vw, 76px);
+  line-height: 0.98;
+  font-weight: 760;
+  font-stretch: 125%;
+  letter-spacing: -0.025em;
+  max-width: 14ch;
+}
+
+.hero p {
+  margin-top: 22px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.doors {
+  margin-top: 0;
+}
+
+.door {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) auto;
+  gap: 8px 28px;
+  align-items: center;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.door-kind {
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+
+.door-kind b {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+  font-weight: 650;
+  font-stretch: 108%;
+}
+
+.door p {
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.door form {
+  margin: 0;
+}
+
+.inside {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 32px;
+  padding: 40px 0 56px;
+}
+
+.inside > div {
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.inside h2 {
+  font-size: 15.5px;
+  font-weight: 650;
+  font-stretch: 108%;
+  margin-bottom: 4px;
+}
+
+.inside p {
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+
+.door-foot {
+  padding: 22px 0 30px;
+  border-top: 1px solid var(--rule);
+  font-size: 13.5px;
+  color: var(--ink-3);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+}
+
+.auth-card {
+  width: min(420px, 100%);
+}
+
+.auth-card .wordmark {
+  display: inline-block;
+  margin-bottom: 30px;
+}
+
+.auth-card h1 {
+  font-size: 28px;
+  font-weight: 720;
+  font-stretch: var(--wide);
+  line-height: 1.1;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 20px;
+}
+
+.auth-card p {
+  color: var(--ink-2);
+  margin-bottom: 18px;
+}
+
+.mine {
+  padding: 18px 0 8px;
+}
+
+/* ─────────────── print: the day sheet on paper ─────────────── */
+
+@media print {
+  .rail,
+  .actions,
+  .notice,
+  .drawer,
+  .btn {
+    display: none !important;
+  }
+
+  .app {
+    display: block;
+  }
+
+  .main {
+    padding: 0;
+  }
+
+  body {
+    background: #fff;
+  }
+}
+
+/* ─────────────── smaller screens ─────────────── */
+
+@media (max-width: 1100px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail {
+    position: sticky;
+    height: auto;
+    z-index: 5;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .rail-brand {
+    padding: 12px 16px;
+  }
+
+  .rail-brand span {
+    display: none;
+  }
+
+  .rail > .rail-nav,
+  .rail > .rail-foot {
+    display: none;
+  }
+
+  .rail-menu {
+    display: block;
+    position: static;
+  }
+
+  .rail-menu > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 16px;
+    font-weight: 600;
+    color: var(--blue);
+  }
+
+  .rail-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .rail-menu[open] > div {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    background: var(--sheet);
+    border-bottom: 1px solid var(--ink);
+    max-height: calc(100dvh - 56px);
+    overflow-y: auto;
+  }
+
+  .rail-menu .rail-nav {
+    border-top: 0;
+  }
+
+  .main {
+    padding: 22px 18px 64px;
+  }
+
+  .head h1 {
+    font-size: 27px;
+  }
+
+  .grid-3,
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .figures > div:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .cols.even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .door {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    padding-top: 44px;
+  }
+
+  .door-page {
+    padding: 0 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .grid-2,
+  .grid-3,
+  .grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figures dd {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
