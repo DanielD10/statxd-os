@@ -335,7 +335,7 @@ begin
   ws := c.workspace_id;
   r := app.role_in(ws);
   if r is null then raise exception 'Not allowed'; end if;
-  if p_kind in ('insurance', 'refill_request') then
+  if p_kind in ('insurance', 'refill_request', 'eligibility') then
     if r not in ('owner', 'provider', 'front_desk', 'billing') then raise exception 'Your role can''t do that'; end if;
   elsif r not in ('owner', 'provider') then
     raise exception 'Only providers can write clinical entries';
@@ -344,8 +344,29 @@ begin
 
   case p_kind
     when 'insurance' then
-      insert into public.insurance_policies (workspace_id, contact_id, payer, member_id, group_no)
-      values (ws, p_contact, p_data ->> 'payer', coalesce(p_data ->> 'member_id', ''), coalesce(p_data ->> 'group_no', '')) returning insurance_policies.id into new_id;
+      -- The insurer can come from the practice's payer list (billing) or be typed in.
+      insert into public.insurance_policies (workspace_id, contact_id, payer, payer_id, member_id, group_no, relationship, subscriber_name, copay, coinsurance, deductible)
+      select ws, p_contact, coalesce((select py.name from public.payers py where py.id = nullif(p_data ->> 'payer_id', '')::uuid and py.workspace_id = ws), p_data ->> 'payer'),
+             (select py.id from public.payers py where py.id = nullif(p_data ->> 'payer_id', '')::uuid and py.workspace_id = ws),
+             coalesce(p_data ->> 'member_id', ''), coalesce(p_data ->> 'group_no', ''), coalesce(nullif(p_data ->> 'relationship', ''), 'self'),
+             coalesce(p_data ->> 'subscriber_name', ''), coalesce(nullif(p_data ->> 'copay', '')::numeric, 0),
+             coalesce(nullif(p_data ->> 'coinsurance', '')::numeric, 0), coalesce(nullif(p_data ->> 'deductible', '')::numeric, 0)
+      returning insurance_policies.id into new_id;
+      update public.insurance_policies set active = false
+       where contact_id = p_contact and id <> new_id and active and coalesce(nullif(p_data ->> 'replace', ''), 'true') = 'true';
+    when 'eligibility' then
+      -- What the insurer said when the front desk checked: covered or not, and what the patient pays.
+      update public.insurance_policies set
+        eligibility = case when p_data ->> 'status' in ('active', 'inactive') then p_data ->> 'status' else 'unknown' end,
+        copay = coalesce(nullif(p_data ->> 'copay', '')::numeric, copay),
+        coinsurance = coalesce(nullif(p_data ->> 'coinsurance', '')::numeric, coinsurance),
+        deductible = coalesce(nullif(p_data ->> 'deductible', '')::numeric, deductible),
+        deductible_met = coalesce(nullif(p_data ->> 'deductible_met', '')::numeric, deductible_met),
+        eligibility_note = coalesce(p_data ->> 'note', eligibility_note),
+        checked_at = now(), checked_by = me
+       where insurance_policies.id = (p_data ->> 'policy_id')::uuid and contact_id = p_contact
+      returning insurance_policies.id into new_id;
+      if new_id is null then raise exception 'No such insurance on this chart'; end if;
     when 'refill_request' then
       insert into public.refill_requests (workspace_id, contact_id, medication, pharmacy, question, source)
       values (ws, p_contact, p_data ->> 'medication', coalesce(p_data ->> 'pharmacy', ''), coalesce(p_data ->> 'question', ''), coalesce(p_data ->> 'source', 'phone'))

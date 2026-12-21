@@ -40,7 +40,8 @@ export async function setApptStatus(slug: string, id: string, status: "checked_i
 /** Finishing an appointment bills it in the same step. */
 export async function finishAppt(slug: string, id: string) {
   return run(slug, async ({ supabase }) => {
-    must(await supabase.rpc("complete_appointment", { p_appt: id }));
-    return done("Done and billed.");
+    const { data, error } = await supabase.rpc("complete_appointment", { p_appt: id });
+    if (error) throw error;
+    return done(data ? "Done and billed." : "Done. Nothing to collect today.");
   });
 }

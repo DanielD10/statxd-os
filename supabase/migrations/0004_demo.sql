@@ -56,7 +56,13 @@ begin
           if v.name like 'New patient%' then
             select x into who from unnest(people) x where not exists (select 1 from public.appointments ap where ap.contact_id = x) order by random() limit 1;
           end if;
-          who := coalesce(who, people[1 + floor(random() * array_length(people, 1))::int]);
+          -- Anyone else: someone not already booked that day.
+          if who is null then
+            for attempt in 1 .. 6 loop
+              who := people[1 + floor(random() * array_length(people, 1))::int];
+              exit when not exists (select 1 from public.appointments ap where ap.contact_id = who and ap.starts_at >= app.local_ts(w, d, 0) and ap.starts_at < app.local_ts(w, d + 1, 0));
+            end loop;
+          end if;
           insert into public.appointments (workspace_id, contact_id, staff_id, service_id, starts_at, ends_at, status, source, price)
           values (ws, who, s.id, v.id, t0, t0 + make_interval(mins => v.minutes), st,
                   (array['phone', 'web', 'walk_in', 'aide', 'staff'])[1 + floor(random() * 5)::int], v.price)
@@ -104,18 +110,31 @@ end $$;
 -- service, usually paid on the way out.
 create or replace function app.demo_bill(p_appt uuid, p_paid boolean default false)
 returns void language plpgsql security definer set search_path = '' as $$
-declare a record; inv uuid;
+declare a record; inv uuid; pol record; amount numeric; label text;
 begin
-  select ap.*, s.name as svc, (ap.starts_at at time zone w.timezone)::date as day into a
+  select ap.*, s.name as svc, w.industry, (ap.starts_at at time zone w.timezone)::date as day into a
     from public.appointments ap join public.services s on s.id = ap.service_id join public.workspaces w on w.id = ap.workspace_id where ap.id = p_appt;
   if a.id is null or a.invoice_id is not null or coalesce(a.price, 0) <= 0 then return; end if;
+  amount := a.price;
+  label := a.svc;
+  if a.industry = 'clinic' then
+    -- At a clinic the desk collects the copay; the rest waits on the claim. No insurance: the self-pay price.
+    select p.copay, p.payer into pol from public.insurance_policies p where p.contact_id = a.contact_id and p.active order by p.id limit 1;
+    if found then
+      if pol.copay <= 0 then return; end if;
+      amount := pol.copay;
+      label := 'Copay, ' || pol.payer;
+    else
+      amount := round(a.price * (1 - coalesce((select b.self_pay_discount from public.billing_profiles b where b.workspace_id = a.workspace_id), 0) / 100), 2);
+    end if;
+  end if;
   insert into public.invoices (workspace_id, kind, contact_id, status, issued_on, due_on, created_at)
   values (a.workspace_id, 'invoice', a.contact_id, 'open', a.day, a.day + 10, a.starts_at) returning id into inv;
-  insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values (a.workspace_id, inv, 'service', a.svc, 1, a.price);
+  insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values (a.workspace_id, inv, 'service', label, 1, amount);
   update public.appointments set invoice_id = inv where id = p_appt;
-  if p_paid or random() < 0.85 then
+  if p_paid or random() < 0.88 then
     insert into public.payments (workspace_id, invoice_id, amount, method, received_at)
-    values (a.workspace_id, inv, a.price, (array['card', 'card', 'card', 'cash', 'insurance'])[1 + floor(random() * 5)::int], a.ends_at);
+    values (a.workspace_id, inv, amount, (array['card', 'card', 'card', 'cash'])[1 + floor(random() * 4)::int], a.ends_at);
   end if;
 end $$;
 
@@ -259,6 +278,28 @@ begin
     (ws, 'Telehealth visit', 'Visits', 20, 75, null), (ws, 'Flu shot', 'Immunizations', 10, 40, array[cole]);
   select * into w from public.workspaces where id = ws;
   today := (now() at time zone w.timezone)::date;
+
+  -- Who the patients are and what covers them, before anyone's seen.
+  i := 0;
+  foreach p in array people loop
+    i := i + 1;
+    if i % 10 <> 0 then
+      insert into public.insurance_policies (workspace_id, contact_id, payer, member_id, group_no)
+      values (ws, p, (array['Blue Cross Blue Shield of Texas', 'Aetna', 'UnitedHealthcare', 'Medicare', 'Cigna', 'Texas Medicaid'])[1 + i % 6], 'XJ' || lpad((i * 7919 % 1000000)::text, 7, '0'), 'G' || (1000 + i * 13));
+    end if;
+    if i % 4 = 0 then
+      insert into public.allergies (workspace_id, contact_id, substance, reaction, severity)
+      values (ws, p, (array['Penicillin', 'Sulfa', 'Latex', 'Codeine'])[1 + i % 4], (array['Hives', 'Rash', 'Swelling', 'Nausea'])[1 + i % 4], (array['moderate', 'mild', 'severe'])[1 + i % 3]);
+    end if;
+    if i % 2 = 0 then
+      insert into public.medications (workspace_id, contact_id, name, dose, frequency, started_on)
+      values (ws, p, meds[1 + i % 5][1], meds[1 + i % 5][2], meds[1 + i % 5][3], today - (220 + i * 9 % 900));
+      insert into public.problems (workspace_id, contact_id, icd10, description, noted_on)
+      values (ws, p, meds[1 + i % 5][4], meds[1 + i % 5][5], today - (220 + i * 9 % 900));
+    end if;
+  end loop;
+  perform app.seed_clinic_billing_setup(ws);
+
   perform app.seed_schedule(ws, people, 0.35);
 
   insert into public.suppliers (workspace_id, name, contact, phone, lead_days) values (ws, 'Lone Star Medical Supply', 'Order desk', '2105550190', 2) returning id into sup1;
@@ -278,24 +319,6 @@ begin
   perform app.seed_item(ws, 'Urine specimen cups', 'Lab', 'case', 21, null, 3, 4, 6, sup1, false, 'LAB-CUP');
   perform app.seed_item(ws, 'Procedure masks', 'Supplies', 'box', 7.5, null, 7, 6, 12, sup1, false, 'SUP-MASK');
 
-  i := 0;
-  foreach p in array people loop
-    i := i + 1;
-    if i % 10 <> 0 then
-      insert into public.insurance_policies (workspace_id, contact_id, payer, member_id, group_no)
-      values (ws, p, (array['Blue Cross Blue Shield of Texas', 'Aetna', 'UnitedHealthcare', 'Medicare', 'Cigna', 'Texas Medicaid'])[1 + i % 6], 'XJ' || lpad((i * 7919 % 1000000)::text, 7, '0'), 'G' || (1000 + i * 13));
-    end if;
-    if i % 4 = 0 then
-      insert into public.allergies (workspace_id, contact_id, substance, reaction, severity)
-      values (ws, p, (array['Penicillin', 'Sulfa', 'Latex', 'Codeine'])[1 + i % 4], (array['Hives', 'Rash', 'Swelling', 'Nausea'])[1 + i % 4], (array['moderate', 'mild', 'severe'])[1 + i % 3]);
-    end if;
-    if i % 2 = 0 then
-      insert into public.medications (workspace_id, contact_id, name, dose, frequency, started_on)
-      values (ws, p, meds[1 + i % 5][1], meds[1 + i % 5][2], meds[1 + i % 5][3], today - (220 + i * 9 % 900));
-      insert into public.problems (workspace_id, contact_id, icd10, description, noted_on)
-      values (ws, p, meds[1 + i % 5][4], meds[1 + i % 5][5], today - (220 + i * 9 % 900));
-    end if;
-  end loop;
 
   -- Every past visit has a note that fits the visit and the patient: a sick
   -- visit gets an acute problem, a follow-up gets the patient's own chronic
@@ -335,6 +358,9 @@ begin
   for a in select ap.id from public.appointments ap join public.services s on s.id = ap.service_id where ap.workspace_id = ws and ap.status = 'completed' and s.name = 'Flu shot' order by ap.starts_at loop
     perform app.demo_visit(a.id, false);
   end loop;
+
+  -- Claims for the visits, in every state a real practice has them.
+  perform app.seed_clinic_claims(ws);
 
   insert into public.refill_requests (workspace_id, contact_id, medication, pharmacy, question, source, created_at)
   select ws, m.contact_id, m.name || ' ' || m.dose, (array['Walgreens, Culebra Rd', 'H-E-B Pharmacy, Bandera Rd', 'CVS, Fredericksburg Rd'])[1 + (row_number() over ()) % 3],
@@ -701,16 +727,3 @@ begin
   end loop;
   perform set_config('app.seeding', 'off', true);
 end $$;
-
-select app.make_demo('clinic', 'Larkspur Family Medicine', 'larkspur-clinic', 'demo.clinic@example.com',
-                     '[null,[480,1020],[480,1020],[480,1020],[480,1020],[480,1020],[540,720]]', '2105550144');
-select app.make_demo('restaurant', 'Copper Kettle Coffee', 'copper-kettle', 'demo.restaurant@example.com',
-                     '[[420,780],null,[390,780],[390,780],[390,780],[390,780],[420,780]]', '2105550161');
-select app.make_demo('contractor', 'Caliche Roofing & Remodel', 'caliche-roofing', 'demo.contractor@example.com',
-                     '[null,[480,1020],[480,1020],[480,1020],[480,1020],[480,1020],[480,780]]', '2105550182');
-select app.make_demo('wellness', 'Ironwood Fitness & Massage', 'ironwood-fitness', 'demo.wellness@example.com',
-                     '[[480,840],[300,1260],[300,1260],[300,1260],[300,1260],[300,1260],[420,1080]]', '2105550152');
-
-select app.top_up_demos();
-
-revoke execute on function app.reset_demos(), app.top_up_demos(), app.make_demo(public.industry, text, text, text, jsonb, text), app.seed_demo(uuid) from public, anon, authenticated;

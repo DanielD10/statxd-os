@@ -126,6 +126,62 @@ export type Database = {
           { foreignKeyName: "audit_log_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      billing_profiles: {
+        Row: {
+          workspace_id: string;
+          legal_name: string;
+          npi: string | null;
+          tin: string | null;
+          taxonomy: string | null;
+          address: string;
+          city: string;
+          state: string;
+          zip: string;
+          phone: string | null;
+          submitter_id: string;
+          receiver_id: string;
+          receiver_name: string;
+          test_mode: boolean;
+          self_pay_discount: number;
+        };
+        Insert: {
+          workspace_id: string;
+          legal_name?: string;
+          npi?: string | null;
+          tin?: string | null;
+          taxonomy?: string | null;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          phone?: string | null;
+          submitter_id?: string;
+          receiver_id?: string;
+          receiver_name?: string;
+          test_mode?: boolean;
+          self_pay_discount?: number;
+        };
+        Update: {
+          workspace_id?: string;
+          legal_name?: string;
+          npi?: string | null;
+          tin?: string | null;
+          taxonomy?: string | null;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          phone?: string | null;
+          submitter_id?: string;
+          receiver_id?: string;
+          receiver_name?: string;
+          test_mode?: boolean;
+          self_pay_discount?: number;
+        };
+        Relationships: [
+          { foreignKeyName: "billing_profiles_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       check_ins: {
         Row: {
           id: string;
@@ -155,6 +211,234 @@ export type Database = {
           { foreignKeyName: "check_ins_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
           { foreignKeyName: "check_ins_membership_id_fkey"; columns: ["membership_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id"] },
           { foreignKeyName: "check_ins_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      claim_batches: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          number: number | null;
+          created_at: string;
+          created_by: string | null;
+          claim_count: number;
+          total: number;
+          file: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          number?: number | null;
+          created_at?: string;
+          created_by?: string | null;
+          claim_count?: number;
+          total?: number;
+          file?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          number?: number | null;
+          created_at?: string;
+          created_by?: string | null;
+          claim_count?: number;
+          total?: number;
+          file?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "claim_batches_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      claim_events: {
+        Row: {
+          id: number;
+          workspace_id: string;
+          claim_id: string;
+          at: string;
+          by_user: string | null;
+          kind: string;
+          detail: string;
+        };
+        Insert: {
+          id?: number;
+          workspace_id: string;
+          claim_id: string;
+          at?: string;
+          by_user?: string | null;
+          kind: string;
+          detail?: string;
+        };
+        Update: {
+          id?: number;
+          workspace_id?: string;
+          claim_id?: string;
+          at?: string;
+          by_user?: string | null;
+          kind?: string;
+          detail?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "claim_events_claim_id_fkey"; columns: ["claim_id"]; isOneToOne: false; referencedRelation: "claims"; referencedColumns: ["id"] },
+          { foreignKeyName: "claim_events_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      claim_lines: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          claim_id: string;
+          line_no: number;
+          code: string;
+          modifiers: string[];
+          pointers: number[];
+          units: number;
+          charge: number;
+          ndc: string;
+          allowed: number | null;
+          paid: number;
+          patient_resp: number;
+          adjustments: Json;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          claim_id: string;
+          line_no: number;
+          code: string;
+          modifiers?: string[];
+          pointers?: number[];
+          units?: number;
+          charge?: number;
+          ndc?: string;
+          allowed?: number | null;
+          paid?: number;
+          patient_resp?: number;
+          adjustments?: Json;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          claim_id?: string;
+          line_no?: number;
+          code?: string;
+          modifiers?: string[];
+          pointers?: number[];
+          units?: number;
+          charge?: number;
+          ndc?: string;
+          allowed?: number | null;
+          paid?: number;
+          patient_resp?: number;
+          adjustments?: Json;
+        };
+        Relationships: [
+          { foreignKeyName: "claim_lines_claim_id_fkey"; columns: ["claim_id"]; isOneToOne: false; referencedRelation: "claims"; referencedColumns: ["id"] },
+          { foreignKeyName: "claim_lines_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      claims: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          number: number | null;
+          encounter_id: string | null;
+          contact_id: string;
+          policy_id: string | null;
+          payer_id: string | null;
+          provider_id: string | null;
+          service_date: string;
+          place_of_service: string;
+          frequency: string;
+          replaces_id: string | null;
+          diagnoses: string[];
+          status: string;
+          charge: number;
+          allowed: number;
+          paid: number;
+          adjustment: number;
+          patient_resp: number;
+          issues: Json;
+          batch_id: string | null;
+          submitted_at: string | null;
+          adjudicated_at: string | null;
+          payer_claim_number: string;
+          denial: string;
+          patient_invoice_id: string | null;
+          notes: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          number?: number | null;
+          encounter_id?: string | null;
+          contact_id: string;
+          policy_id?: string | null;
+          payer_id?: string | null;
+          provider_id?: string | null;
+          service_date: string;
+          place_of_service?: string;
+          frequency?: string;
+          replaces_id?: string | null;
+          diagnoses?: string[];
+          status?: string;
+          charge?: number;
+          allowed?: number;
+          paid?: number;
+          adjustment?: number;
+          patient_resp?: number;
+          issues?: Json;
+          batch_id?: string | null;
+          submitted_at?: string | null;
+          adjudicated_at?: string | null;
+          payer_claim_number?: string;
+          denial?: string;
+          patient_invoice_id?: string | null;
+          notes?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          number?: number | null;
+          encounter_id?: string | null;
+          contact_id?: string;
+          policy_id?: string | null;
+          payer_id?: string | null;
+          provider_id?: string | null;
+          service_date?: string;
+          place_of_service?: string;
+          frequency?: string;
+          replaces_id?: string | null;
+          diagnoses?: string[];
+          status?: string;
+          charge?: number;
+          allowed?: number;
+          paid?: number;
+          adjustment?: number;
+          patient_resp?: number;
+          issues?: Json;
+          batch_id?: string | null;
+          submitted_at?: string | null;
+          adjudicated_at?: string | null;
+          payer_claim_number?: string;
+          denial?: string;
+          patient_invoice_id?: string | null;
+          notes?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "claims_batch_id_fkey"; columns: ["batch_id"]; isOneToOne: false; referencedRelation: "claim_batches"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_encounter_id_fkey"; columns: ["encounter_id"]; isOneToOne: true; referencedRelation: "encounters"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_patient_invoice_id_fkey"; columns: ["patient_invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_payer_id_fkey"; columns: ["payer_id"]; isOneToOne: false; referencedRelation: "payers"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_policy_id_fkey"; columns: ["policy_id"]; isOneToOne: false; referencedRelation: "insurance_policies"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_provider_id_fkey"; columns: ["provider_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_replaces_id_fkey"; columns: ["replaces_id"]; isOneToOne: false; referencedRelation: "claims"; referencedColumns: ["id"] },
+          { foreignKeyName: "claims_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       clinical_notes: {
@@ -220,6 +504,10 @@ export type Database = {
           notes: string;
           archived: boolean;
           created_at: string;
+          sex: string | null;
+          city: string | null;
+          state: string | null;
+          zip: string | null;
         };
         Insert: {
           id?: string;
@@ -235,6 +523,10 @@ export type Database = {
           notes?: string;
           archived?: boolean;
           created_at?: string;
+          sex?: string | null;
+          city?: string | null;
+          state?: string | null;
+          zip?: string | null;
         };
         Update: {
           id?: string;
@@ -250,6 +542,10 @@ export type Database = {
           notes?: string;
           archived?: boolean;
           created_at?: string;
+          sex?: string | null;
+          city?: string | null;
+          state?: string | null;
+          zip?: string | null;
         };
         Relationships: [
           { foreignKeyName: "contacts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -311,6 +607,7 @@ export type Database = {
           started_at: string;
           signed_at: string | null;
           signed_by: string | null;
+          billing: string;
         };
         Insert: {
           id?: string;
@@ -324,6 +621,7 @@ export type Database = {
           started_at?: string;
           signed_at?: string | null;
           signed_by?: string | null;
+          billing?: string;
         };
         Update: {
           id?: string;
@@ -337,12 +635,42 @@ export type Database = {
           started_at?: string;
           signed_at?: string | null;
           signed_by?: string | null;
+          billing?: string;
         };
         Relationships: [
           { foreignKeyName: "encounters_appointment_id_fkey"; columns: ["appointment_id"]; isOneToOne: false; referencedRelation: "appointments"; referencedColumns: ["id"] },
           { foreignKeyName: "encounters_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
           { foreignKeyName: "encounters_provider_id_fkey"; columns: ["provider_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
           { foreignKeyName: "encounters_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      fee_schedule: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          code: string;
+          description: string;
+          charge: number;
+          active: boolean;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          code: string;
+          description: string;
+          charge: number;
+          active?: boolean;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          code?: string;
+          description?: string;
+          charge?: number;
+          active?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: "fee_schedule_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       immunizations: {
@@ -402,6 +730,17 @@ export type Database = {
           group_no: string;
           relationship: string;
           active: boolean;
+          payer_id: string | null;
+          subscriber_name: string;
+          subscriber_dob: string | null;
+          copay: number;
+          coinsurance: number;
+          deductible: number;
+          deductible_met: number;
+          eligibility: string;
+          eligibility_note: string;
+          checked_at: string | null;
+          checked_by: string | null;
         };
         Insert: {
           id?: string;
@@ -412,6 +751,17 @@ export type Database = {
           group_no?: string;
           relationship?: string;
           active?: boolean;
+          payer_id?: string | null;
+          subscriber_name?: string;
+          subscriber_dob?: string | null;
+          copay?: number;
+          coinsurance?: number;
+          deductible?: number;
+          deductible_met?: number;
+          eligibility?: string;
+          eligibility_note?: string;
+          checked_at?: string | null;
+          checked_by?: string | null;
         };
         Update: {
           id?: string;
@@ -422,9 +772,21 @@ export type Database = {
           group_no?: string;
           relationship?: string;
           active?: boolean;
+          payer_id?: string | null;
+          subscriber_name?: string;
+          subscriber_dob?: string | null;
+          copay?: number;
+          coinsurance?: number;
+          deductible?: number;
+          deductible_met?: number;
+          eligibility?: string;
+          eligibility_note?: string;
+          checked_at?: string | null;
+          checked_by?: string | null;
         };
         Relationships: [
           { foreignKeyName: "insurance_policies_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "insurance_policies_payer_id_fkey"; columns: ["payer_id"]; isOneToOne: false; referencedRelation: "payers"; referencedColumns: ["id"] },
           { foreignKeyName: "insurance_policies_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
@@ -971,6 +1333,65 @@ export type Database = {
           { foreignKeyName: "orders_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      payer_rates: {
+        Row: {
+          workspace_id: string;
+          payer_id: string;
+          code: string;
+          allowed: number;
+        };
+        Insert: {
+          workspace_id: string;
+          payer_id: string;
+          code: string;
+          allowed: number;
+        };
+        Update: {
+          workspace_id?: string;
+          payer_id?: string;
+          code?: string;
+          allowed?: number;
+        };
+        Relationships: [
+          { foreignKeyName: "payer_rates_payer_id_fkey"; columns: ["payer_id"]; isOneToOne: false; referencedRelation: "payers"; referencedColumns: ["id"] },
+          { foreignKeyName: "payer_rates_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      payers: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          name: string;
+          payer_code: string;
+          kind: string;
+          timely_days: number;
+          phone: string | null;
+          active: boolean;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          name: string;
+          payer_code?: string;
+          kind?: string;
+          timely_days?: number;
+          phone?: string | null;
+          active?: boolean;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          name?: string;
+          payer_code?: string;
+          kind?: string;
+          timely_days?: number;
+          phone?: string | null;
+          active?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: "payers_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       payments: {
         Row: {
           id: string;
@@ -1193,6 +1614,51 @@ export type Database = {
           { foreignKeyName: "refill_requests_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      remittances: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          payer_id: string | null;
+          payer_name: string;
+          trace: string;
+          paid_on: string | null;
+          amount: number;
+          claim_count: number;
+          file: string;
+          posted_at: string;
+          posted_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          payer_id?: string | null;
+          payer_name?: string;
+          trace?: string;
+          paid_on?: string | null;
+          amount?: number;
+          claim_count?: number;
+          file?: string;
+          posted_at?: string;
+          posted_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          payer_id?: string | null;
+          payer_name?: string;
+          trace?: string;
+          paid_on?: string | null;
+          amount?: number;
+          claim_count?: number;
+          file?: string;
+          posted_at?: string;
+          posted_by?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "remittances_payer_id_fkey"; columns: ["payer_id"]; isOneToOne: false; referencedRelation: "payers"; referencedColumns: ["id"] },
+          { foreignKeyName: "remittances_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       services: {
         Row: {
           id: string;
@@ -1240,6 +1706,8 @@ export type Database = {
           bookable: boolean;
           active: boolean;
           created_at: string;
+          npi: string | null;
+          taxonomy: string | null;
         };
         Insert: {
           id?: string;
@@ -1252,6 +1720,8 @@ export type Database = {
           bookable?: boolean;
           active?: boolean;
           created_at?: string;
+          npi?: string | null;
+          taxonomy?: string | null;
         };
         Update: {
           id?: string;
@@ -1264,6 +1734,8 @@ export type Database = {
           bookable?: boolean;
           active?: boolean;
           created_at?: string;
+          npi?: string | null;
+          taxonomy?: string | null;
         };
         Relationships: [
           { foreignKeyName: "staff_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -1569,12 +2041,22 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
+      batch_file: { Args: { p_batch: string; p_file: string }; Returns: undefined };
+      bill_self_pay: { Args: { p_encounter: string; p_codes: string[] }; Returns: string };
+      billing_counts: { Args: { p_ws: string }; Returns: Json };
       bootstrap_admin: { Args: { p_code: string; p_email: string; p_password: string; p_name: string }; Returns: string };
       change_stock: { Args: { p_item: string; p_reason: string; p_qty: number; p_note?: string }; Returns: undefined };
       chart_action: { Args: { p_contact: string; p_kind: string; p_data: Json }; Returns: Json };
       check_in: { Args: { p_contact: string }; Returns: Json };
+      claim_action: { Args: { p_claim: string; p_kind: string; p_data?: Json }; Returns: Json };
+      claim_export: { Args: { p_batch: string }; Returns: Json };
+      claim_save: { Args: { p_claim: string; p_data: Json }; Returns: string };
+      claim_view: { Args: { p_claim: string }; Returns: Json };
+      claims_submit: { Args: { p_ws: string; p_ids: string[] }; Returns: Json };
       clinic_counts: { Args: { p_ws: string }; Returns: Json };
       clinic_queue: { Args: { p_ws: string }; Returns: Json };
+      coding_context: { Args: { p_encounter: string }; Returns: Json };
+      coding_queue: { Args: { p_ws: string }; Returns: Json };
       complete_appointment: { Args: { p_appt: string }; Returns: string };
       create_invite: { Args: { p_ws: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"] }; Returns: string };
       create_workspace: { Args: { p_name: string; p_industry: Database["public"]["Enums"]["industry"]; p_slug: string; p_owner_email: string }; Returns: Json };
@@ -1584,9 +2066,11 @@ export type Database = {
       invite_info: { Args: { p_token: string }; Returns: Json };
       invoice_from_estimate: { Args: { p_estimate: string }; Returns: string };
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
+      mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
       my_workspaces: { Args: never; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
+      remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       setup_open: { Args: never; Returns: boolean };
     };

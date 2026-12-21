@@ -194,7 +194,7 @@ describe("operations", () => {
   });
 
   it("bills a finished appointment and marks the invoice paid when it's paid", async () => {
-    const a = await one("select id from public.appointments where workspace_id = $1 and status = 'booked' limit 1", [demo.wellness.ws]);
+    const a = await one("select id from public.appointments where workspace_id = $1 and status = 'booked' and price > 0 limit 1", [demo.wellness.ws]);
     const inv = (await as(demo.wellness.user, () => one("select public.complete_appointment($1) id", [a.id]))).id as string;
     const before = await one("select status, total::float from public.invoices where id = $1", [inv]);
     expect(before.status).toBe("open");
@@ -237,6 +237,159 @@ describe("operations", () => {
       await q("select set_config('app.seeding', 'off', false)");
     });
     expect((await one("select count(*)::int n from public.audit_log")).n as number).toBeGreaterThan(before);
+  });
+});
+
+describe("billing and coding", () => {
+  let billing = "";
+  let enc: Row = {};
+  let claim = "";
+  let batch = "";
+  beforeAll(async () => {
+    billing = (await one("select app.create_auth_user('biller@example.com', 'biller-pass-123', 'Biller') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'billing')", [demo.clinic.ws, billing]);
+    // A signed visit waiting to be coded, for an insured patient whose file is complete.
+    enc = await one(
+      `select e.id, e.contact_id, p.id as policy_id from public.encounters e
+         join public.insurance_policies p on p.contact_id = e.contact_id and p.active
+        where e.workspace_id = $1 and e.status = 'signed' and e.billing = 'pending' and e.provider_id is not null order by e.started_at desc limit 1`,
+      [demo.clinic.ws],
+    );
+    await q("update public.contacts set sex = 'F', address = '12 Elm St', city = 'San Antonio', state = 'TX', zip = '78229' where id = $1", [enc.contact_id]);
+    await q("update public.insurance_policies set eligibility = 'active', checked_at = now(), member_id = 'XJH123456789' where id = $1", [enc.policy_id]);
+  });
+
+  it("checks NPIs the way the registry does", async () => {
+    expect(await one("select app.npi_valid('1234567893') good, app.npi_valid('1234567890') bad, app.npi_make('123456789') made")).toEqual({ good: true, bad: false, made: "1234567893" });
+  });
+
+  it("shows the coding queue to billing and providers only, and logs the look", async () => {
+    const list = (await as(billing, () => one("select public.coding_queue($1) q", [demo.clinic.ws]))).q as Row[];
+    expect(list.some((r) => r.encounter_id === enc.id)).toBe(true);
+    expect((await one("select table_name from public.audit_log order by id desc limit 1")).table_name).toBe("coding_queue");
+    const desk = (await one("select id from auth.users where email = 'desk@example.com'")).id as string;
+    await expect(as(desk, () => q("select public.coding_queue($1)", [demo.clinic.ws]))).rejects.toThrow(/can't see coding/);
+    const ctx = (await as(billing, () => one("select public.coding_context($1) c", [enc.id]))).c as Row;
+    expect((ctx.note as Row).codes).toBeTruthy();
+    expect(Object.keys(ctx.fees as Row)).toContain("99213");
+  });
+
+  it("codes a visit into a claim, checks it, and holds it until the errors are fixed", async () => {
+    claim = (
+      await as(billing, () =>
+        one("select public.claim_save(null, $1) id", [
+          JSON.stringify({ encounter_id: enc.id, diagnoses: ["j06.9", "Z23"], lines: [{ code: "99213", pointers: [1] }, { code: "90656", pointers: [2] }] }),
+        ]),
+      )
+    ).id as string;
+    const draft = await one("select status, charge::float, diagnoses, issues from public.claims where id = $1", [claim]);
+    expect(draft).toMatchObject({ status: "draft", charge: 190, diagnoses: ["J06.9", "Z23"] });
+    expect((draft.issues as Row[]).map((i) => i.message)).toContain("A vaccine is billed without its administration code.");
+    await expect(as(billing, () => q("select public.claim_action($1, 'ready')", [claim]))).rejects.toThrow(/Fix this first: A vaccine/);
+    await as(billing, () =>
+      q("select public.claim_save($1, $2)", [
+        claim,
+        JSON.stringify({ lines: [{ code: "99213", modifiers: ["25"], pointers: [1] }, { code: "90656", pointers: [2] }, { code: "90471", pointers: [2] }] }),
+      ]),
+    );
+    await as(billing, () => q("select public.claim_action($1, 'ready')", [claim]));
+    expect(await one("select status, charge::float from public.claims where id = $1", [claim])).toEqual({ status: "ready", charge: 225 });
+    expect((await one("select billing from public.encounters where id = $1", [enc.id])).billing).toBe("claim");
+    await expect(as(billing, () => q("select public.claim_save(null, $1)", [JSON.stringify({ encounter_id: enc.id, diagnoses: ["J06.9"] })]))).rejects.toThrow(
+      /duplicate key|unique/,
+    );
+  });
+
+  it("sends ready claims in a batch, with everything the 837 needs, and logs the export", async () => {
+    const sent = (await as(billing, () => one("select public.claims_submit($1, $2) r", [demo.clinic.ws, [claim]]))).r as Row;
+    expect(sent.count).toBe(1);
+    batch = sent.id as string;
+    expect((await one("select status from public.claims where id = $1", [claim])).status).toBe("submitted");
+    const file = (await as(billing, () => one("select public.claim_export($1) f", [batch]))).f as Row;
+    expect((file.practice as Row).npi).toBe("1234567893");
+    const c = (file.claims as Row[])[0];
+    expect((c.lines as Row[]).map((l) => l.code)).toEqual(["99213", "90656", "90471"]);
+    expect((c.policy as Row).member_id).toBe("XJH123456789");
+    expect((await one("select table_name from public.audit_log order by id desc limit 1")).table_name).toBe("claim_export");
+  });
+
+  it("posts an insurer's payment: contracted write-offs, and the patient's share less what they paid at the desk", async () => {
+    const c = await one("select number, contact_id, service_date from public.claims where id = $1", [claim]);
+    const collected = Number(
+      (
+        await one(
+          `select coalesce(sum(p.amount), 0)::float s from public.invoices i join public.invoice_lines il on il.invoice_id = i.id join public.payments p on p.invoice_id = i.id
+            where i.contact_id = $1 and i.issued_on = $2 and il.description like 'Copay%'`,
+          [c.contact_id, c.service_date],
+        )
+      ).s,
+    );
+    const remit = {
+      payer_name: "Whoever",
+      trace: "EFT000123",
+      paid_on: "2026-12-01",
+      amount: 135,
+      claims: [
+        {
+          claim_number: String(c.number),
+          status_code: "1",
+          payer_claim_number: "26335000123",
+          lines: [
+            { line_no: 1, paid: 80, allowed: 120, adjustments: [{ group: "CO", reason: "45", amount: 25 }, { group: "PR", reason: "1", amount: 40 }] },
+            { line_no: 2, paid: 30, allowed: 30, adjustments: [{ group: "CO", reason: "45", amount: 15 }] },
+            { line_no: 3, paid: 25, allowed: 25, adjustments: [{ group: "CO", reason: "45", amount: 10 }] },
+          ],
+        },
+        { claim_number: "999999", paid: 10, lines: [] },
+      ],
+    };
+    const r = (await as(billing, () => one("select public.remit_post($1, $2) r", [demo.clinic.ws, JSON.stringify(remit)]))).r as Row;
+    expect(r.posted).toBe(1);
+    expect(r.unmatched).toEqual([{ claim_number: "999999", paid: "10" }]);
+    const after = await one("select status, paid::float, patient_resp::float, adjustment::float, allowed::float, payer_claim_number, patient_invoice_id from public.claims where id = $1", [claim]);
+    expect(after).toMatchObject({ status: "paid", paid: 135, patient_resp: 40, adjustment: 50, allowed: 175, payer_claim_number: "26335000123" });
+    if (collected >= 40) expect(after.patient_invoice_id).toBeNull();
+    else expect(Number((await one("select total from public.invoices where id = $1", [after.patient_invoice_id])).total)).toBe(40 - collected);
+  });
+
+  it("records a denial in plain words, and lets billing appeal it", async () => {
+    const c = await one("select id, number from public.claims where workspace_id = $1 and status in ('submitted', 'accepted') limit 1", [demo.clinic.ws]);
+    const lines = (await q("select line_no, charge::float from public.claim_lines where claim_id = $1", [c.id])).map((l) => ({
+      line_no: l.line_no,
+      paid: 0,
+      adjustments: [{ group: "CO", reason: "50", amount: l.charge }],
+    }));
+    await as(billing, () => q("select public.remit_post($1, $2)", [demo.clinic.ws, JSON.stringify({ payer_name: "Whoever", claims: [{ claim_number: String(c.number), status_code: "4", lines }] })]));
+    expect(await one("select status, denial from public.claims where id = $1", [c.id])).toEqual({ status: "denied", denial: "CO-50" });
+    expect((await one("select detail from public.claim_events where claim_id = $1 and kind = 'denied'", [c.id])).detail).toMatch(/Not medically necessary/);
+    await as(billing, () => q("select public.claim_action($1, 'appeal', '{\"note\":\"Sent the note and the strep result\"}')", [c.id]));
+    expect((await one("select status from public.claims where id = $1", [c.id])).status).toBe("appealed");
+  });
+
+  it("sends a corrected claim with the insurer's claim number, instead of editing one they have", async () => {
+    await expect(as(billing, () => q("select public.claim_save($1, '{}')", [claim]))).rejects.toThrow(/with the insurer/);
+    const r = (await as(billing, () => one("select public.claim_action($1, 'replace') r", [claim]))).r as Row;
+    const fixed = await one("select frequency, payer_claim_number, status, issues from public.claims where id = $1", [r.id]);
+    expect(fixed).toMatchObject({ frequency: "7", payer_claim_number: "26335000123", status: "draft" });
+    expect((fixed.issues as Row[]).some((i) => /already a claim/.test(i.message as string))).toBe(false);
+    expect((await one("select status from public.claims where id = $1", [claim])).status).toBe("closed");
+  });
+
+  it("bills an uninsured visit at the self-pay price, once", async () => {
+    const e = (await one("select id from public.encounters where workspace_id = $1 and billing = 'self_pay' limit 1", [demo.clinic.ws])).id;
+    await q("update public.encounters set billing = 'pending' where id = $1", [e]);
+    const inv = (await as(billing, () => one("select public.bill_self_pay($1, '{99213}') id", [e]))).id;
+    expect(Number((await one("select unit_price from public.invoice_lines where invoice_id = $1", [inv])).unit_price)).toBe(101.5);
+    await expect(as(billing, () => q("select public.bill_self_pay($1, '{99213}')", [e]))).rejects.toThrow(/already billed/);
+  });
+
+  it("keeps claims from the front desk and from other businesses, and changes them only through the functions", async () => {
+    const desk = (await one("select id from auth.users where email = 'desk@example.com'")).id as string;
+    expect((await as(desk, () => one("select count(*)::int n from public.claims"))).n).toBe(0);
+    await expect(as(desk, () => q("select public.claim_action($1, 'note', '{}')", [claim]))).rejects.toThrow(/Only billing/);
+    await expect(as(demo.restaurant.user, () => q("select public.claim_view($1)", [claim]))).rejects.toThrow(/Not found/);
+    await expect(as(billing, () => q("update public.claims set paid = 1000 where id = $1", [claim]))).rejects.toThrow(/permission denied/);
+    expect((await as(billing, () => one("select public.billing_counts($1) b", [demo.clinic.ws]))).b).toMatchObject({ to_code: expect.any(Number), ready: expect.any(Number) });
   });
 });
 
