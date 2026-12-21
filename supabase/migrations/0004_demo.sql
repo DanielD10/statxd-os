@@ -40,13 +40,16 @@ declare
 begin
   select * into w from public.workspaces where id = ws;
   today := (now() at time zone w.timezone)::date;
-  for d in select generate_series(today - 14, today + 14, interval '1 day')::date loop
+  -- From the start of last month, so the money report has whole months, to two weeks out.
+  for d in select generate_series(date_trunc('month', today - interval '1 month')::date, today + 14, interval '1 day')::date loop
     h := w.hours -> extract(dow from d)::int;
     continue when h is null or jsonb_typeof(h) = 'null';
     for s in select * from public.staff where workspace_id = ws and bookable and active loop
       m := (h ->> 0)::int;
       while m < (h ->> 1)::int loop
-        select * into v from public.services sv where sv.workspace_id = ws and sv.active and (sv.staff_ids is null or s.id = any (sv.staff_ids)) order by random() limit 1;
+        -- Flu shots only in the last two weeks: the season's vaccine just came in.
+        select * into v from public.services sv where sv.workspace_id = ws and sv.active and (sv.staff_ids is null or s.id = any (sv.staff_ids))
+           and (d >= today - 14 or sv.name <> 'Flu shot') order by random() limit 1;
         exit when v.id is null;
         if m + v.minutes <= (h ->> 1)::int and random() < fill then
           t0 := app.local_ts(w, d, m);
@@ -55,6 +58,11 @@ begin
           who := null;
           if v.name like 'New patient%' then
             select x into who from unnest(people) x where not exists (select 1 from public.appointments ap where ap.contact_id = x) order by random() limit 1;
+            -- Everyone's been seen: this slot stays open.
+            if who is null then
+              m := m + v.minutes;
+              continue;
+            end if;
           end if;
           -- Anyone else: someone not already booked that day.
           if who is null then
@@ -96,7 +104,7 @@ begin
                    when 'Barista' then 15 when 'Cook' then 17 when 'Crew lead' then 32 when 'Trainer' then 40 when 'Massage therapist' then 50
                    else 18 end as rate) p;
     -- Six weeks of the time clock, so payroll and the money report have real hours.
-    for d in select generate_series(today - 45, today - 1, interval '1 day')::date loop
+    for d in select generate_series(date_trunc('month', today - interval '1 month')::date, today - 1, interval '1 day')::date loop
       continue when w.hours -> extract(dow from d)::int is null or jsonb_typeof(w.hours -> extract(dow from d)::int) = 'null' or random() < 0.25;
       insert into public.time_entries (workspace_id, staff_id, clock_in, clock_out)
       values (ws, s.id, app.local_ts(w, d, ((w.hours -> extract(dow from d)::int) ->> 0)::int - 10 + floor(random() * 15)::int),
@@ -441,18 +449,19 @@ begin
   foreach r slice 1 in array recipes loop
     insert into public.recipe_lines (workspace_id, menu_item_id, item_id, qty) values (ws, (mi ->> r[1])::uuid, (it ->> r[2])::uuid, r[3]::numeric);
   end loop;
-  -- A week of mornings at the window. Finishing each order takes its ingredients off the shelf.
-  for d in select generate_series(today - 7, today, interval '1 day')::date loop
+  -- Mornings at the window since the start of last month. This week's orders take their
+  -- ingredients off the shelf; older ones were already counted against past deliveries.
+  for d in select generate_series(date_trunc('month', today - interval '1 month')::date, today, interval '1 day')::date loop
     h := w.hours -> extract(dow from d)::int;
     continue when h is null or jsonb_typeof(h) = 'null';
     -- Times drawn first and put in order, so ticket numbers run with the clock.
     for t in select x from (select app.local_ts(w, d, (h ->> 0)::int + floor(random() * ((h ->> 1)::int - (h ->> 0)::int))::int) as x
                               from generate_series(1, 22 + floor(random() * 12)::int)) s order by x loop
       continue when t > now();
-      insert into public.orders (workspace_id, contact_id, customer_name, channel, status, placed_at)
+      insert into public.orders (workspace_id, contact_id, customer_name, channel, status, placed_at, stock_applied)
       values (ws, case when random() < 0.4 then people[1 + floor(random() * array_length(people, 1))::int] end,
               (array['Priya', 'Jordan', 'Teresa', 'Andre', 'Mari', 'Gabe', 'Luz', 'Omar', 'Sofia', 'Rudy'])[1 + floor(random() * 10)::int],
-              (array['counter', 'counter', 'online', 'aide', 'phone'])[1 + floor(random() * 5)::int], 'new', t) returning id into o;
+              (array['counter', 'counter', 'online', 'aide', 'phone'])[1 + floor(random() * 5)::int], 'new', t, d < today - 7) returning id into o;
       for k in 1 .. 1 + floor(random() * 3)::int loop
         pick := menu[1 + floor(random() * array_length(menu, 1))::int][1];
         insert into public.order_lines (workspace_id, order_id, menu_item_id, name, qty, unit_price)

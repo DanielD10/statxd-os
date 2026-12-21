@@ -33,10 +33,19 @@ begin
     select date_trunc('month', i.issued_on)::date, i.subtotal,
            coalesce((select sum(l.qty * l.unit_price) from public.invoice_lines l where l.invoice_id = i.id and l.taxable), 0), i.tax
       from public.invoices i where i.workspace_id = p_ws and i.kind in ('invoice', 'sale') and i.status in ('open', 'paid') and i.issued_on between p_from and p_to),
+  -- Cost of goods: what was used or sold from stock at what it cost, and for a
+  -- restaurant, each order's recipes at today's ingredient costs.
   cogs as (
-    select coalesce(nullif(it.category, ''), 'Other') as category, sum(-m.qty * it.cost) as amount
-      from public.stock_moves m join public.items it on it.id = m.item_id
-     where m.workspace_id = p_ws and m.reason in ('sale', 'use', 'job') and m.qty < 0 and m.created_at >= t0 and m.created_at < t1
+    select x.category, sum(x.amount) as amount from (
+      select coalesce(nullif(it.category, ''), 'Other') as category, -m.qty * it.cost as amount
+        from public.stock_moves m join public.items it on it.id = m.item_id
+       where m.workspace_id = p_ws and m.reason in ('sale', 'use', 'job') and m.qty < 0 and coalesce(m.ref_type, '') <> 'order'
+         and m.created_at >= t0 and m.created_at < t1
+      union all
+      select coalesce(nullif(it.category, ''), 'Other'), ol.qty * rl.qty * it.cost
+        from public.orders o join public.order_lines ol on ol.order_id = o.id
+        join public.recipe_lines rl on rl.menu_item_id = ol.menu_item_id join public.items it on it.id = rl.item_id
+       where o.workspace_id = p_ws and o.status = 'completed' and o.placed_at >= t0 and o.placed_at < t1) x
      group by 1),
   -- Hours from the time clock, inside the period, by week for overtime past 40.
   hours as (
