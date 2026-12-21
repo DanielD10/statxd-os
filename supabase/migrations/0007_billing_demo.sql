@@ -222,7 +222,8 @@ begin
     update public.claims set status = 'accepted' where id = cid;
     perform app.claim_event(cid, 'accepted', 'The clearinghouse accepted it and passed it to the insurer');
     continue when outcome = 'accepted';
-    perform app.demo_adjudicate(cid, outcome, sub_at + (10 + i % 9) * interval '1 day');
+    -- Insurers pay ten to eighteen days after a claim goes in, and never later than this week.
+    perform app.demo_adjudicate(cid, outcome, least(sub_at + (10 + i % 9) * interval '1 day', app.local_ts(w, today - 1 - i % 3, 600)));
   end loop;
 
   -- One batch per day claims went out.
