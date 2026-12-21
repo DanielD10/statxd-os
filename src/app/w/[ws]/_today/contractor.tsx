@@ -3,6 +3,7 @@ import { dayBounds, daysBetween, fullName, longDate, money, moneyRound, plural, 
 import { openInvoices, todaysAppointments } from "@/lib/queries";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
+import { AideBrief } from "@/components/aide-brief";
 
 export const STAGES = [
   { key: "lead", label: "Leads" },
@@ -144,6 +145,7 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
         </div>
 
         <aside>
+          <AideBrief ctx={ctx} />
           <section className="section">
             <div className="section-head">
               <h2>Waiting on you</h2>

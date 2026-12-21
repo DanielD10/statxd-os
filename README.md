@@ -1,9 +1,9 @@
 # StatXD OS
 
 One system a small business runs on: the front desk, the schedule, records,
-inventory, billing, payroll numbers, the books and its own public page. Built
-by StatXD for eight kinds of business on one shared core, so nothing has to be
-wired between separate products:
+inventory, billing, payroll, the books, one inbox, an AI assistant and its own
+public page. Built by StatXD for nine kinds of business on one shared core, so
+nothing has to be wired between separate products:
 
 - **Clinics**: charts with SOAP notes that lock when signed, refills, allergies,
   medications, problems, vitals, vaccines given from inventory lots, and
@@ -22,9 +22,18 @@ wired between separate products:
 - **Home services** (HVAC, plumbing, electrical): service calls with the
   equipment on them, parts, techs, service requests from the web.
 - **Shops**: sales, products, purchase orders, customers.
+- **Oil and gas**: for an operator, fields, leases and wells with a daily gauge
+  sheet, rolled up into production, decline, water cut, GOR, uptime and what
+  each lease's barrels are worth after royalty and Texas production tax, with
+  a list of wells that dropped, went down, made more water or weren't gauged.
+  For a service company, field tickets (crew hours, equipment, materials)
+  signed by the company man on location and turned into net-30 invoices, and
+  equipment hours, use and service due.
 
 Each kind is the same tables with different rooms switched on
-(`src/lib/industry.ts`): schedule, jobs, orders, members, clinical.
+(`src/lib/industry.ts`): schedule, jobs, orders, members, clinical, production,
+field. Any business can add fields of its own to customers, jobs, wells,
+leases, daily readings, tickets and equipment (Settings).
 
 ## Medical billing and coding
 
@@ -70,6 +79,45 @@ prorated, commission on sessions), sales tax by month for the Texas return,
 unpaid bills by age. Downloads: journal entries for QuickBooks or Xero,
 payments, invoices, sales tax, payroll hours and gross for Gusto or ADP,
 claims. Cells that look like formulas are neutralized.
+
+## Payroll
+
+Payroll is done here, not in another product. Hours come from the time clock,
+split into overtime by workweek. Federal income tax is withheld by IRS
+Publication 15-T (Worksheet 1A, the 2026 and 2027 percentage tables, W-4s
+from 2020 on, Step 2 included); Social Security stops at the year's wage base,
+Medicare adds the 0.9% over $200,000, and the employer's FUTA (first $7,000)
+and Texas unemployment (TWC rate, first $9,000) are figured on each check.
+Pre-tax 401(k), cafeteria and HSA deductions, garnishments and loans; salary,
+hourly and commission pay with a minimum wage floor; cash tips; reimbursements;
+bonus runs at the flat supplemental rate; contractors on 1099s.
+
+Approving a run locks it and numbers the checks. Stubs print one to a page;
+employees see their own under My pay. Direct deposit is a NACHA file for the
+business's bank. Tax reports give the numbers for Form 941 (with deposit due
+dates for monthly and semiweekly depositors), Form 940, the TWC quarterly
+report, W-2 boxes (including the new 2026 box 12 codes TP and TT) and
+1099-NECs. Social Security numbers and bank accounts are encrypted with AES-256-GCM
+using a key only the server has (`PAYROLL_ENCRYPTION_KEY`); the database keeps
+the last four digits.
+
+## AIDE and the inbox
+
+- **One inbox.** Every text and email with a customer, threaded by person, with
+  what's waiting on a reply counted in the menu. Incoming texts arrive through
+  a Twilio webhook signed with the account's token, filed under the customer by
+  phone number (or as a new one). Replies go out through Twilio or Resend when
+  they're connected, and are kept either way. A team board sits alongside.
+- **AIDE**, the assistant (`/aide`), answers questions about the business by
+  looking things up with the asking person's own permissions: today, people,
+  the schedule and open times, unpaid bills, money, stock, jobs, production,
+  tickets, payroll. It proposes texts, bookings, notes and team posts as cards;
+  nothing happens until a person says yes.
+- **Drafts and the briefing.** AIDE drafts replies in the inbox for a person to
+  edit and send, and writes a short morning briefing on Today for the team.
+- **Limits.** Each workspace has a daily ceiling on AI calls (lower for the
+  demos). In a clinic with real patient records, AIDE and patient messaging wait
+  for signed HIPAA agreements (`AIDE_BAA`, `MESSAGING_BAA`).
 
 ## How it's built
 
@@ -140,18 +188,29 @@ should, charts and claims are only read and changed through the logged
 functions, stock follows its moves, double bookings are refused, payments
 settle invoices, claims are checked, sent, paid and denied the way insurers do
 it, the public can book, order and ask but never read, the money report adds
-up, invites work once, demos rebuild. The coding engine, the X12 files and the
-report periods have their own tests.
+up, payroll withholds what Publication 15-T says and stops at the wage bases,
+pay stubs are each person's own, gauge sheets roll up into production and
+flags, signed tickets can't change, AIDE's conversations are private and its
+daily ceiling holds, incoming texts file under the right customer, invites
+work once, demos rebuild. The coding engine, the X12 files, the report
+periods, the ACH file, the tax due dates, the encryption and AIDE's tool loop
+have their own tests.
 
 After a schema change, `npm run types` regenerates `src/lib/database.types.ts`.
 
 ## Deploying
 
-1. Supabase: apply `supabase/migrations` in order (`0001` to `0009`, then
+1. Supabase: apply `supabase/migrations` in order (`0001` to `0014`, then
    `0090`), then `supabase/cron.sql`. Store the hashes of the setup code and
    the demo password in `app.settings` (`setup_code_hash`,
    `demo_password_hash`, bcrypt via `extensions.crypt`).
 2. Vercel: set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-   `DEMO_PASSWORD` and `SETUP_CODE`.
+   `DEMO_PASSWORD` and `SETUP_CODE`. For payroll, `PAYROLL_ENCRYPTION_KEY`
+   (32 or more random characters; keep a copy somewhere safe, since stored SSNs
+   and accounts can't be read without it). For AIDE, `ANTHROPIC_API_KEY`
+   (and `AIDE_MODEL` to pick a model other than `claude-sonnet-5-5`). For
+   messages, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`,
+   `RESEND_API_KEY`, `RESEND_FROM`, and `NEXT_PUBLIC_SITE_URL` (the site's
+   address, for the incoming-text webhook).
 3. Open `/setup` once with the setup code to make the admin login, then make
    businesses from `/admin`.

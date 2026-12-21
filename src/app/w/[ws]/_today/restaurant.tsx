@@ -3,6 +3,7 @@ import { AutoRefresh } from "@/components/forms";
 import { dayBounds, longDate, money, plural, qty, when } from "@/lib/format";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
+import { AideBrief } from "@/components/aide-brief";
 
 export async function TodayRestaurant({ ctx }: { ctx: Ctx }) {
   const { supabase, ws, base, today } = ctx;
@@ -152,6 +153,7 @@ export async function TodayRestaurant({ ctx }: { ctx: Ctx }) {
         </div>
 
         <aside>
+          <AideBrief ctx={ctx} />
           <StockWaiting ctx={ctx} title="Running low" />
           <Messages ctx={ctx} />
         </aside>

@@ -4,6 +4,7 @@ import { addDays, longDate, money, plural } from "@/lib/format";
 import { change, EQUIP_STATUS, one, pct, whole, type FieldReport, type ProductionReport } from "@/lib/oil";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
+import { AideBrief } from "@/components/aide-brief";
 
 /**
  * Today for an operator with a service crew: what the wells made yesterday
@@ -131,6 +132,7 @@ export async function TodayOil({ ctx }: { ctx: Ctx }) {
         </div>
 
         <aside>
+          <AideBrief ctx={ctx} />
           {trouble.length ? (
             <section className="section">
               <div className="section-head">

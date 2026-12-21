@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MobileMenu, Nav, type NavEntry } from "@/components/nav";
-import { can, ROLE_LABEL, SETTINGS, SHARED } from "@/lib/industry";
+import { can, ROLE_LABEL, SETTINGS, SHARED, TOP } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 
 export default async function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ ws: string }> }) {
@@ -9,7 +9,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const { ws, role, words, base } = ctx;
 
   const counts = await attention(ctx);
-  const items: NavEntry[] = [...words.nav, ...SHARED, SETTINGS].filter((n) => can(role, n.roles)).map((n) => ({ href: n.href, label: n.label, count: counts[n.href] }));
+  const [first, ...rest] = words.nav;
+  const items: NavEntry[] = [first, ...TOP, ...rest, ...SHARED, SETTINGS].filter((n) => can(role, n.roles)).map((n) => ({ href: n.href, label: n.label, count: counts[n.href] }));
 
   const foot = (
     <div className="rail-foot">
@@ -63,6 +64,8 @@ export default async function WorkspaceLayout({ children, params }: { children: 
 async function attention(ctx: Awaited<ReturnType<typeof loadWorkspace>>): Promise<Record<string, number>> {
   const { supabase, ws } = ctx;
   const out: Record<string, number> = {};
+  const { data: waiting } = await supabase.rpc("inbox_waiting", { p_ws: ws.id });
+  if (waiting) out.inbox = Number(waiting);
   if (ws.industry === "restaurant") {
     const { count } = await supabase.from("orders").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).in("status", ["new", "preparing"]);
     if (count) out.orders = count;

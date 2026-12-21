@@ -5,6 +5,84 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      aide_briefs: {
+        Row: {
+          workspace_id: string;
+          day: string;
+          body: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          day: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          day?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "aide_briefs_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      aide_messages: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          user_id: string;
+          role: string;
+          body: string;
+          actions: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          user_id?: string;
+          role: string;
+          body: string;
+          actions?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string;
+          role?: string;
+          body?: string;
+          actions?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "aide_messages_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      aide_usage: {
+        Row: {
+          workspace_id: string;
+          day: string;
+          calls: number;
+        };
+        Insert: {
+          workspace_id: string;
+          day: string;
+          calls?: number;
+        };
+        Update: {
+          workspace_id?: string;
+          day?: string;
+          calls?: number;
+        };
+        Relationships: [
+          { foreignKeyName: "aide_usage_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       allergies: {
         Row: {
           id: string;
@@ -1608,6 +1686,10 @@ export type Database = {
           body: string;
           by_aide: boolean;
           created_at: string;
+          channel: string;
+          status: string;
+          author: string | null;
+          done_at: string | null;
         };
         Insert: {
           id?: string;
@@ -1617,6 +1699,10 @@ export type Database = {
           body: string;
           by_aide?: boolean;
           created_at?: string;
+          channel?: string;
+          status?: string;
+          author?: string | null;
+          done_at?: string | null;
         };
         Update: {
           id?: string;
@@ -1626,6 +1712,10 @@ export type Database = {
           body?: string;
           by_aide?: boolean;
           created_at?: string;
+          channel?: string;
+          status?: string;
+          author?: string | null;
+          done_at?: string | null;
         };
         Relationships: [
           { foreignKeyName: "messages_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -2672,6 +2762,38 @@ export type Database = {
           { foreignKeyName: "suppliers_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      team_posts: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          user_id: string | null;
+          name: string;
+          body: string;
+          by_aide: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          user_id?: string | null;
+          name?: string;
+          body: string;
+          by_aide?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          user_id?: string | null;
+          name?: string;
+          body?: string;
+          by_aide?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "team_posts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       time_entries: {
         Row: {
           id: string;
@@ -2967,6 +3089,7 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
+      aide_take: { Args: { p_ws: string; p_calls?: number }; Returns: boolean };
       batch_file: { Args: { p_batch: string; p_file: string }; Returns: undefined };
       bill_self_pay: { Args: { p_encounter: string; p_codes: string[] }; Returns: string };
       billing_counts: { Args: { p_ws: string }; Returns: Json };
@@ -2991,7 +3114,13 @@ export type Database = {
       demo_remit_claims: { Args: { p_ws: string }; Returns: Json };
       draft_reorders: { Args: { p_ws: string }; Returns: number };
       field_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      free_times: { Args: { p_ws: string; p_service: string; p_day: string }; Returns: Json };
       get_chart: { Args: { p_contact: string }; Returns: Json };
+      inbound_connected: { Args: { p_ws: string }; Returns: boolean };
+      inbound_message: { Args: { p_slug: string; p_key: string; p_channel: string; p_from: string; p_body: string }; Returns: string };
+      inbound_setup: { Args: { p_ws: string }; Returns: string };
+      inbox_done: { Args: { p_ws: string; p_contact: string }; Returns: undefined };
+      inbox_waiting: { Args: { p_ws: string }; Returns: number };
       invite_info: { Args: { p_token: string }; Returns: Json };
       invoice_from_estimate: { Args: { p_estimate: string }; Returns: string };
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };

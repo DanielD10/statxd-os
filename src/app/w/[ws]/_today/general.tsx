@@ -5,6 +5,7 @@ import { has } from "@/lib/industry";
 import { moneyToday, todaysAppointments } from "@/lib/queries";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
+import { AideBrief } from "@/components/aide-brief";
 
 /**
  * Today for a salon or a shop: the book for the day where there is one,
@@ -80,6 +81,7 @@ export async function TodayGeneral({ ctx }: { ctx: Ctx }) {
           </section>
         </div>
         <aside>
+          <AideBrief ctx={ctx} />
           <StockWaiting ctx={ctx} title={`${words.stock} running low`} />
           <Messages ctx={ctx} />
         </aside>

@@ -631,6 +631,47 @@ describe("oil and gas", () => {
   });
 });
 
+describe("AIDE and the inbox", () => {
+  it("keeps each person's AIDE conversation to themselves", async () => {
+    const other = (await one("select app.create_auth_user('desk@larkspur.example.com', 'desk-pass-123', 'Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'front_desk')", [demo.clinic.ws, other]);
+    await as(demo.clinic.user, () => q("insert into public.aide_messages (workspace_id, role, body) values ($1, 'user', 'Who owes us money?')", [demo.clinic.ws]));
+    expect(await as(other, () => q("select * from public.aide_messages"))).toEqual([]);
+    await expect(as(other, () => q("insert into public.aide_messages (workspace_id, user_id, role, body) values ($1, $2, 'user', 'x')", [demo.clinic.ws, demo.clinic.user]))).rejects.toThrow();
+    expect((await as(demo.clinic.user, () => q("select body from public.aide_messages"))).map((m) => m.body)).toEqual(["Who owes us money?"]);
+  });
+
+  it("caps a demo's AI use for the day", async () => {
+    const take = async () => (await as(demo.restaurant.user, () => one("select public.aide_take($1, 20) ok", [demo.restaurant.ws]))).ok;
+    expect([await take(), await take(), await take(), await take()]).toEqual([true, true, true, false]);
+    expect((await as(demo.clinic.user, () => one("select public.aide_take($1) ok", [demo.restaurant.ws]))).ok).toBe(false);
+  });
+
+  it("files texts that come in under the customer, and counts what's waiting", async () => {
+    const ws = demo.contractor.ws;
+    const key = (await as(demo.contractor.user, () => one("select public.inbound_setup($1) k", [ws]))).k as string;
+    await expect(as(null, () => q("select public.inbound_message('caliche-roofing', 'wrong', 'sms', '+12105550199', 'hi')"))).rejects.toThrow(/Not allowed/);
+    const known = await one("select id, phone from public.contacts where workspace_id = $1 and phone is not null order by created_at limit 1", [ws]);
+    await as(null, () => q("select public.inbound_message('caliche-roofing', $1, 'sms', $2, 'Is the crew still coming Thursday?')", [key, `+1${known.phone}`]));
+    const m = await one("select contact_id, status, direction from public.messages where body = 'Is the crew still coming Thursday?'");
+    expect(m).toMatchObject({ contact_id: known.id, status: "received", direction: "in" });
+    await as(null, () => q("select public.inbound_message('caliche-roofing', $1, 'sms', '+1 (830) 555-0142', 'Do you do metal roofs?')", [key]));
+    expect((await one("select first_name, last_name from public.contacts where workspace_id = $1 and phone = '8305550142'", [ws]))).toEqual({ first_name: "Text from", last_name: "(830) 555-0142" });
+    const waiting = async () => (await as(demo.contractor.user, () => one("select public.inbox_waiting($1) n", [ws]))).n as number;
+    const before = await waiting();
+    expect(before).toBeGreaterThanOrEqual(2);
+    await as(demo.contractor.user, () => q("select public.inbox_done($1, $2)", [ws, known.id]));
+    expect(await waiting()).toBe(before - 1);
+    expect((await as(demo.clinic.user, () => one("select public.inbox_waiting($1) n", [ws]))).n).toBe(0);
+  });
+
+  it("lets anyone post to the team board as themselves only", async () => {
+    await as(demo.wellness.user, () => q("insert into public.team_posts (workspace_id, user_id, name, body) values ($1, $2, 'Kim', 'Towel delivery moved to Friday')", [demo.wellness.ws, demo.wellness.user]));
+    await expect(as(demo.wellness.user, () => q("insert into public.team_posts (workspace_id, user_id, body) values ($1, $2, 'Not me')", [demo.wellness.ws, demo.clinic.user]))).rejects.toThrow();
+    expect((await as(demo.clinic.user, () => q("select * from public.team_posts where workspace_id = $1", [demo.wellness.ws])))).toEqual([]);
+  });
+});
+
 describe("the front door", () => {
   const anon = <T,>(fn: () => Promise<T>) => as(null, fn);
   const slug: Record<string, string> = {};

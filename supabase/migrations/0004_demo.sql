@@ -668,6 +668,8 @@ begin
       ('wellness', 2, 'out', 'You can. I''ve asked the front desk to pause it. Starting today, or on the 1st?', interval '2 hours 30 minutes')
     ) as x(industry, who, dir, body, ago)
    where x.industry = w.industry::text;
+  -- What AIDE and the team sent went out; what came in was received.
+  update public.messages set status = case when direction = 'out' then 'sent' else 'received' end, channel = 'sms' where workspace_id = ws;
 end $$;
 
 create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)

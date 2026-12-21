@@ -4,6 +4,7 @@ import { longDate, minutesIn, money, plural, weekdayName, when } from "@/lib/for
 import { isOpen, moneyToday, nextOpenDay, todaysAppointments } from "@/lib/queries";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
+import { AideBrief } from "@/components/aide-brief";
 
 type Queue = {
   refills: { id: string; contact_id: string; patient: string; medication: string; pharmacy: string; question: string; created_at: string }[];
@@ -101,6 +102,7 @@ export async function TodayClinic({ ctx }: { ctx: Ctx }) {
         </div>
 
         <aside>
+          <AideBrief ctx={ctx} />
           {queue || claimWork.length ? (
             <section className="section">
               <div className="section-head">

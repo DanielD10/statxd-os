@@ -203,6 +203,12 @@ export const INDUSTRY: Record<Industry, Config> = {
 /** Does this kind of business have that room? */
 export const has = (i: Industry, cap: Cap) => INDUSTRY[i].caps.includes(cap);
 
+/** Up top for everyone: the conversations, and AIDE. */
+export const TOP: NavItem[] = [
+  { href: "inbox", label: "Inbox" },
+  { href: "aide", label: "AIDE" },
+];
+
 /** Rooms every business has, whatever it does. */
 export const SHARED: NavItem[] = [
   { href: "payroll", label: "Payroll", roles: LEAD },
