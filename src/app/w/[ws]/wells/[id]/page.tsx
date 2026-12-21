@@ -5,10 +5,12 @@ import { saveWell } from "@/lib/act/oil";
 import { WellTag } from "@/components/bits";
 import { CustomInputs } from "@/components/custom-fields";
 import { ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { Trend } from "@/components/trend";
 import { addDays } from "@/lib/format";
 import { DOWN, LIFT, LIFT_IN, one, pct, showCustom, WELL_KIND, WELL_STATUS, whole, type CustomField } from "@/lib/oil";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Well" };
 
@@ -40,6 +42,7 @@ export default async function Well({ params }: { params: Promise<{ ws: string; i
   const pts = (k: "oil_bbl" | "gas_mcf" | "water_bbl") => rows.map((r) => ({ day: r.day, value: Number(r[k]) }));
   const values = (w.custom as Record<string, unknown>) ?? {};
 
+  const writing = await writingSetup(ctx, [w.name, ...(leases ?? []).map((x) => x.name)]);
   return (
     <>
       <div className="head">
@@ -307,10 +310,9 @@ export default async function Well({ params }: { params: Promise<{ ws: string; i
                 </label>
               </div>
               <CustomInputs fields={wf} values={values} />
-              <label className="field">
-                Notes
-                <textarea name="notes" defaultValue={w.notes} />
-              </label>
+              <Writing setup={writing}>
+                <WritingArea name="notes" label="Notes" defaultValue={w.notes} />
+              </Writing>
               <div className="form-foot">
                 <Submit>Save</Submit>
               </div>

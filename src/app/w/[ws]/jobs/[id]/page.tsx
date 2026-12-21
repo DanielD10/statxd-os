@@ -4,9 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import { issueMaterial, moveJob, saveJob, startEstimate } from "@/lib/act/jobs";
 import { InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { fullName, money, phone, shortDate, units, when } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 import { stagesFor } from "../../_today/contractor";
 import { CustomInputs } from "@/components/custom-fields";
 import { customFields } from "@/lib/custom";
@@ -38,6 +40,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
   const next = STAGES[stageIdx + 1] && STAGES[stageIdx + 1].key !== "lost" ? STAGES[stageIdx + 1] : null;
   const onCrew = new Set(job.crew ?? []);
 
+  const writing = await writingSetup(ctx, [job.title, job.address]);
   return (
     <>
       <div className="head">
@@ -204,10 +207,9 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
                   </label>
                 ))}
               </fieldset>
-              <label className="field">
-                Notes
-                <textarea name="notes" rows={3} defaultValue={job.notes} />
-              </label>
+              <Writing setup={writing}>
+                <WritingArea name="notes" label="Notes" rows={3} defaultValue={job.notes} />
+              </Writing>
               <CustomInputs fields={own} values={ownValues} />
               <div className="form-foot">
                 <Submit>Save</Submit>

@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Writing, WritingArea, type WritingSetup } from "@/components/writing";
 import { draftReply, sendReply } from "@/lib/act/aide";
 
 /** Reply to a conversation: write it, or let AIDE draft it and change what you like before it goes. */
-export function ReplyBox({ slug, contactId, canEmail, ready }: { slug: string; contactId: string; canEmail: boolean; ready: boolean }) {
+export function ReplyBox({ slug, contactId, canEmail, ready, writing }: { slug: string; contactId: string; canEmail: boolean; ready: boolean; writing: WritingSetup }) {
   const [body, setBody] = useState("");
   const [channel, setChannel] = useState<"sms" | "email">("sms");
   const [note, setNote] = useState<{ ok?: string; error?: string } | null>(null);
@@ -31,10 +32,9 @@ export function ReplyBox({ slug, contactId, canEmail, ready }: { slug: string; c
         });
       }}
     >
-      <label className="sr-only" htmlFor="reply-body">
-        Reply
-      </label>
-      <textarea id="reply-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={1600} placeholder="Write a reply" />
+      <Writing setup={writing} kind="message">
+        <WritingArea name="body" label="Reply" hideLabel value={body} onChange={setBody} rows={3} maxLength={1600} placeholder="Write a reply" />
+      </Writing>
       <div className="reply-foot">
         <button
           type="button"

@@ -882,6 +882,36 @@ describe("getting people in", () => {
   }, 60_000);
 });
 
+describe("notes and writing", () => {
+  it("gives each demo shortcuts in its own trade's words", async () => {
+    const r = await q("select w.industry::text i, array_agg(s.trigger order by s.trigger) t from public.snippets s join public.workspaces w on w.id = s.workspace_id where w.is_demo group by 1 order by 1");
+    expect(Object.fromEntries(r.map((x) => [x.i, x.t]))).toEqual({ clinic: ["htn", "pe", "ros", "uri"], contractor: ["punch", "walk"], oil_gas: ["pull", "swab"], restaurant: ["eod"], wellness: ["intake"] });
+  });
+
+  it("keeps each business's dictionary and shortcuts to itself", async () => {
+    await as(demo.clinic.user, () => q("insert into public.dictionary_words (workspace_id, word) values ($1, 'Okonkwo')", [demo.clinic.ws]));
+    await expect(as(demo.clinic.user, () => q("insert into public.dictionary_words (workspace_id, word) values ($1, 'Intruder')", [demo.restaurant.ws]))).rejects.toThrow(/row-level security/);
+    expect(await as(demo.restaurant.user, () => q("select word from public.dictionary_words where workspace_id = $1", [demo.clinic.ws]))).toEqual([]);
+    expect(await as(demo.restaurant.user, () => q("select trigger from public.snippets where workspace_id = $1", [demo.clinic.ws]))).toEqual([]);
+    await expect(as(demo.clinic.user, () => q("insert into public.dictionary_words (workspace_id, word) values ($1, 'two words')", [demo.clinic.ws]))).rejects.toThrow(/check constraint/);
+    await expect(as(demo.clinic.user, () => q("insert into public.snippets (workspace_id, trigger, body) values ($1, 'Not One', 'x')", [demo.clinic.ws]))).rejects.toThrow(/check constraint/);
+  });
+
+  it("lets anyone add a shortcut, and only its maker or an owner or manager change it", async () => {
+    const desk = (await one("select app.create_auth_user('writer@example.com', 'writer-pass-123', 'Writer') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'front_desk')", [demo.clinic.ws, desk]);
+    const mine = await as(desk, () => one("insert into public.snippets (workspace_id, trigger, title, body) values ($1, 'cb', 'Called back', 'Called back, left a message.') returning id, created_by", [demo.clinic.ws]));
+    expect(mine.created_by).toBe(desk);
+    const pe = (await one("select id from public.snippets where workspace_id = $1 and trigger = 'pe'", [demo.clinic.ws])).id;
+    expect(await as(desk, () => q("update public.snippets set body = 'changed' where id = $1 returning id", [pe]))).toEqual([]);
+    expect(await as(desk, () => q("delete from public.snippets where id = $1 returning id", [pe]))).toEqual([]);
+    expect(await as(demo.clinic.user, () => q("delete from public.snippets where id = $1 returning trigger", [mine.id]))).toEqual([{ trigger: "cb" }]);
+    // Anyone can teach the speller a word; only an owner or manager takes one back.
+    expect(await as(desk, () => q("delete from public.dictionary_words where workspace_id = $1 and word = 'Okonkwo' returning word", [demo.clinic.ws]))).toEqual([]);
+    expect(await as(demo.clinic.user, () => q("delete from public.dictionary_words where workspace_id = $1 and word = 'Okonkwo' returning word", [demo.clinic.ws]))).toEqual([{ word: "Okonkwo" }]);
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

@@ -4,6 +4,7 @@ import { enablePatientData, invite, removeMember, saveBusiness, setPublicPage, s
 import { LEADS } from "@/lib/act/run";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { OwnFields } from "@/components/own-fields";
+import { WritingSettings } from "@/components/writing-settings";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
@@ -329,6 +330,8 @@ export default async function Settings({ params }: { params: Promise<{ ws: strin
           </section>
 
           <OwnFields ctx={ctx} />
+
+          <WritingSettings ctx={ctx} />
 
           <section className="section">
             <div className="section-head">

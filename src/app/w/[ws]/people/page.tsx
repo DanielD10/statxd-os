@@ -5,6 +5,7 @@ import { ActionForm, Submit } from "@/components/forms";
 import { PersonFields } from "@/components/person-fields";
 import { age, fullName, phone, plural } from "@/lib/format";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -35,6 +36,7 @@ export default async function People({ params, searchParams }: { params: Promise
   const { data: people } = await query;
   const list = people ?? [];
 
+  const writing = await writingSetup(ctx, []);
   return (
     <>
       <div className="head">
@@ -100,7 +102,7 @@ export default async function People({ params, searchParams }: { params: Promise
               <h2>Add a {words.person}</h2>
             </div>
             <ActionForm action={addPerson.bind(null, slug)}>
-              <PersonFields dob={withDob} billing={ws.industry === "clinic"} />
+              <PersonFields dob={withDob} billing={ws.industry === "clinic"} writing={writing} />
               <div className="form-foot">
                 <Submit busy="Adding…">Add {words.person}</Submit>
               </div>

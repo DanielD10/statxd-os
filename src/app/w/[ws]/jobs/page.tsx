@@ -4,9 +4,11 @@ import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
 import { addJob } from "@/lib/act/jobs";
 import { ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { fullName, moneyRound, shortDate } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 import { stagesFor } from "../_today/contractor";
 
 export const metadata: Metadata = { title: "Jobs" };
@@ -35,6 +37,7 @@ export default async function Jobs({ params, searchParams }: { params: Promise<{
   const showDone = sp.done === "1";
   const cols = stagesFor(ws.industry).filter((s) => (showDone ? true : s.key !== "complete" && s.key !== "lost"));
 
+  const writing = await writingSetup(ctx, [...(people ?? []).map((x) => `${x.first_name} ${x.last_name}`)]);
   return (
     <>
       <div className="head">
@@ -93,10 +96,9 @@ export default async function Jobs({ params, searchParams }: { params: Promise<{
                 <input name="value" type="number" step="1" min="0" />
               </label>
             </div>
-            <label className="field">
-              Notes
-              <textarea name="notes" rows={2} placeholder={eg.notes} />
-            </label>
+            <Writing setup={writing}>
+              <WritingArea name="notes" label="Notes" rows={2} placeholder={eg.notes} />
+            </Writing>
             <div className="form-foot">
               <Submit busy="Adding…">Add as a lead</Submit>
             </div>

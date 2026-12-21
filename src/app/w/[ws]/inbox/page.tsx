@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connectPhoneLine, markHandled, postTeam } from "@/lib/act/aide";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { ReplyBox } from "@/components/reply-box";
 import { aideReady } from "@/lib/aide/claude";
 import { fullName, when } from "@/lib/format";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -47,6 +49,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
   const person = open ? who.get(open) : undefined;
   const ready = aideReady();
 
+  const writing = await writingSetup(ctx, []);
   return (
     <>
       <div className="head">
@@ -71,10 +74,9 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
         <div className="cols">
           <section className="section" style={{ minWidth: 0 }}>
             <ActionForm action={postTeam.bind(null, slug)}>
-              <label className="field">
-                Post to everyone here
-                <textarea name="body" rows={3} maxLength={2000} required />
-              </label>
+              <Writing setup={writing}>
+                <WritingArea name="body" label="Post to everyone here" rows={3} maxLength={2000} required />
+              </Writing>
               <div className="form-foot">
                 <Submit>Post</Submit>
               </div>
@@ -142,7 +144,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
                     </li>
                   ))}
                 </ol>
-                <ReplyBox slug={slug} contactId={person.id} canEmail={Boolean(person.email)} ready={ready} />
+                <ReplyBox slug={slug} contactId={person.id} canEmail={Boolean(person.email)} ready={ready} writing={writing} />
                 {thread.length && thread[thread.length - 1].direction === "in" && !thread[thread.length - 1].done_at ? (
                   <ActionButton action={markHandled.bind(null, slug, person.id)} className="linkish small">
                     Handled without a reply

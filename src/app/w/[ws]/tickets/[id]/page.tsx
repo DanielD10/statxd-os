@@ -5,10 +5,12 @@ import { addLine, removeLine, saveTicket, ticketAction } from "@/lib/act/oil";
 import { TicketTag } from "@/components/bits";
 import { CustomInputs } from "@/components/custom-fields";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { PrintButton } from "@/components/print";
 import { money } from "@/lib/format";
 import { showCustom, unitFor, type CustomField } from "@/lib/oil";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Field ticket" };
 
@@ -36,6 +38,7 @@ export default async function Ticket({ params }: { params: Promise<{ ws: string;
   const KIND: Record<string, string> = { labor: "Crew", equipment: "Equipment", material: "Materials", other: "Other charges" };
   const billing = ["owner", "manager", "billing"].includes(role);
 
+  const writing = await writingSetup(ctx, [t.lease_name, t.well_name, ...(customers ?? []).map((x) => `${x.first_name} ${x.last_name}`)]);
   return (
     <>
       <div className="head no-print">
@@ -332,10 +335,9 @@ export default async function Ticket({ params }: { params: Promise<{ ws: string;
                     <input name="afe" defaultValue={t.afe} />
                   </label>
                 </div>
-                <label className="field">
-                  Work done
-                  <textarea name="description" defaultValue={t.description} maxLength={1000} />
-                </label>
+                <Writing setup={writing}>
+                  <WritingArea name="description" label="Work done" defaultValue={t.description} maxLength={1000} />
+                </Writing>
                 <CustomInputs fields={fields} values={values} />
                 <div className="form-foot">
                   <Submit className="btn ghost">Save</Submit>

@@ -5,6 +5,7 @@ import { archivePerson, savePerson, sendMessage } from "@/lib/act/people";
 import { enroll } from "@/lib/act/wellness";
 import { ApptTag, InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { CustomInputs } from "@/components/custom-fields";
 import { PersonFields } from "@/components/person-fields";
 import { customFields } from "@/lib/custom";
@@ -12,6 +13,7 @@ import { showCustom } from "@/lib/oil";
 import { age, dateYear, fullName, money, phone, qty, shortDate, time, when } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Record" };
 
@@ -44,6 +46,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
   const past = (appts ?? []).filter((a) => !upcoming.includes(a));
   const canChart = ws.industry === "clinic" && ["owner", "provider", "front_desk", "billing"].includes(role);
 
+  const writing = await writingSetup(ctx, [p.first_name, p.last_name]);
   return (
     <>
       <div className="head">
@@ -250,10 +253,9 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
               {!msgs?.length ? <li className="quiet">No messages.</li> : null}
             </ul>
             <ActionForm action={sendMessage.bind(null, slug, id)} className="form" >
-              <label className="field">
-                <span className="sr-only">Message</span>
-                <textarea name="body" rows={2} placeholder={`Note a call or text with ${p.first_name}`} />
-              </label>
+              <Writing setup={writing}>
+                <WritingArea name="body" label="Message" hideLabel rows={2} placeholder={`Note a call or text with ${p.first_name}`} />
+              </Writing>
               <div className="form-foot">
                 <Submit className="btn ghost small" busy="Logging…">
                   Log message
@@ -279,7 +281,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             <details className="drawer">
               <summary>Edit details</summary>
               <ActionForm action={savePerson.bind(null, slug, id)} reset={false}>
-                <PersonFields person={p} dob={ws.industry === "clinic" || ws.industry === "wellness"} billing={ws.industry === "clinic"} />
+                <PersonFields person={p} dob={ws.industry === "clinic" || ws.industry === "wellness"} billing={ws.industry === "clinic"} writing={writing} />
                 <CustomInputs fields={own} values={p.custom as Record<string, unknown>} />
                 <div className="form-foot">
                   <Submit>Save</Submit>

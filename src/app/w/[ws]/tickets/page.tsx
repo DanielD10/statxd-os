@@ -5,10 +5,12 @@ import { newTicket } from "@/lib/act/oil";
 import { TicketTag } from "@/components/bits";
 import { CustomInputs } from "@/components/custom-fields";
 import { ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { addDays, money, plural } from "@/lib/format";
 import { has } from "@/lib/industry";
 import type { CustomField, FieldReport } from "@/lib/oil";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Field tickets" };
 
@@ -43,6 +45,7 @@ export default async function Tickets({ params, searchParams }: { params: Promis
     { k: "invoiced", label: "Invoiced" },
   ];
 
+  const writing = await writingSetup(ctx, [...(customers ?? []).map((x) => `${x.first_name} ${x.last_name}`)]);
   return (
     <>
       <div className="head">
@@ -158,10 +161,9 @@ export default async function Tickets({ params, searchParams }: { params: Promis
                   <input name="po_number" />
                 </label>
               </div>
-              <label className="field">
-                Work done
-                <textarea name="description" maxLength={1000} />
-              </label>
+              <Writing setup={writing}>
+                <WritingArea name="description" label="Work done" maxLength={1000} placeholder="Try .pull or .swab and a space" />
+              </Writing>
               <label className="field">
                 AFE
                 <input name="afe" />

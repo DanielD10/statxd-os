@@ -4,9 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import { claimAction, postByHand, saveClaim } from "@/lib/act/claims";
 import { ClaimForm } from "@/components/claim-form";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { Writing, WritingArea } from "@/components/writing";
 import { carc, carcAfter, GROUP, POS, STATUS } from "@/lib/claims/words";
 import { dateYear, money, shortDate, when } from "@/lib/format";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Claim" };
 
@@ -84,6 +86,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
         ])
       : [{ data: [] }, { data: [] }];
 
+  const writing = await writingSetup(ctx, []);
   return (
     <>
       <div className="head">
@@ -345,10 +348,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                   <details className="fold">
                     <summary>Appeal it</summary>
                     <ActionForm action={act("appeal")}>
-                      <label className="field">
-                        What you sent
-                        <textarea name="note" rows={2} required placeholder="Appeal letter with the visit note and the strep result" />
-                      </label>
+                      <Writing setup={writing}>
+                        <WritingArea name="note" label="What you sent" rows={2} required placeholder="Appeal letter with the visit note and the strep result" />
+                      </Writing>
                       <div className="form-foot">
                         <Submit>Mark appealed</Submit>
                       </div>
@@ -387,10 +389,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                 <details className="fold">
                   <summary>Add a note</summary>
                   <ActionForm action={act("note")}>
-                    <label className="field">
-                      <span className="sr-only">Note</span>
-                      <textarea name="note" rows={2} required placeholder="Called Aetna, reference 4471, reprocessing in 10 days" />
-                    </label>
+                    <Writing setup={writing}>
+                      <WritingArea name="note" label="Note" hideLabel rows={2} required placeholder="Called Aetna, reference 4471, reprocessing in 10 days" />
+                    </Writing>
                     <div className="form-foot">
                       <Submit>Add note</Submit>
                     </div>

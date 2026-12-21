@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { chart, decideRefill, note, stopMedication } from "@/lib/act/clinic";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { NoteReadiness, TrackedInput, Writing, WritingArea } from "@/components/writing";
 import { age, dateYear, fullName, money, phone, qty, shortDate, when } from "@/lib/format";
 import { loadWorkspace } from "@/lib/workspace";
+import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Chart" };
 
@@ -72,6 +74,17 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
   const activeProblems = (c.problems ?? []).filter((x) => x.status === "active");
   const v = c.vitals?.[0];
   const act = (kind: string) => chart.bind(null, slug, id, kind);
+  // The speller learns this patient's name, medicines, allergies and problems, and who's seeing them.
+  const writing = clinical
+    ? await writingSetup(ctx, [
+        p.first_name,
+        p.last_name,
+        ...(c.medications ?? []).map((m) => m.name),
+        ...allergies.map((a) => `${a.substance} ${a.reaction}`),
+        ...(c.problems ?? []).map((x) => x.description),
+        ...c.encounters.map((e) => e.provider),
+      ])
+    : null;
 
   return (
     <>
@@ -168,32 +181,19 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                     <ActionForm action={note.bind(null, slug, id)} reset={false}>
                       <input type="hidden" name="encounter_id" value={e.id} />
                       {e.reason && e.reason !== e.visit_type ? <p className="small quiet">Reason: {e.reason}</p> : null}
-                      <label className="field">
-                        Subjective
-                        <textarea name="subjective" rows={3} defaultValue={e.note.subjective} placeholder="What the patient says, in their words" />
-                      </label>
-                      <label className="field">
-                        Objective
-                        <textarea name="objective" rows={3} defaultValue={e.note.objective} placeholder="Exam and results" />
-                      </label>
-                      <label className="field">
-                        Assessment
-                        <textarea name="assessment" rows={2} defaultValue={e.note.assessment} />
-                      </label>
-                      <label className="field">
-                        Plan
-                        <textarea name="plan" rows={3} defaultValue={e.note.plan} />
-                      </label>
-                      <div className="grid-2">
-                        <label className="field">
-                          Diagnosis code
-                          <input name="code" list="icd10" defaultValue={e.note.codes?.[0] ? `${e.note.codes[0].code} ${e.note.codes[0].label}` : ""} placeholder="J02.0 Streptococcal pharyngitis" />
-                        </label>
-                        <label className="field">
-                          Instructions for the patient
-                          <input name="instructions" defaultValue={e.note.instructions} />
-                        </label>
-                      </div>
+                      <Writing setup={writing!} after={<NoteReadiness codeField="code" />}>
+                        <WritingArea name="subjective" label="Subjective" rows={3} defaultValue={e.note.subjective} placeholder="What the patient says, in their words" />
+                        <WritingArea name="objective" label="Objective" rows={3} defaultValue={e.note.objective} placeholder="Exam and results (try .pe and a space)" />
+                        <WritingArea name="assessment" label="Assessment" rows={2} defaultValue={e.note.assessment} />
+                        <WritingArea name="plan" label="Plan" rows={3} defaultValue={e.note.plan} />
+                        <div className="grid-2">
+                          <label className="field">
+                            Diagnosis code
+                            <TrackedInput name="code" list="icd10" defaultValue={e.note.codes?.[0] ? `${e.note.codes[0].code} ${e.note.codes[0].label}` : ""} placeholder="J02.0 Streptococcal pharyngitis" />
+                          </label>
+                          <WritingArea single name="instructions" label="Instructions for the patient" defaultValue={e.note.instructions} />
+                        </div>
+                      </Writing>
                       <div className="form-foot">
                         <Submit name="intent" value="save" className="btn ghost">
                           Save draft
@@ -231,10 +231,9 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                         <summary>Add an addendum</summary>
                         <ActionForm action={act("addendum")}>
                           <input type="hidden" name="encounter_id" value={e.id} />
-                          <label className="field">
-                            <span className="sr-only">Addendum</span>
-                            <textarea name="text" rows={2} required />
-                          </label>
+                          <Writing setup={writing!}>
+                            <WritingArea name="text" label="Addendum" hideLabel rows={2} required />
+                          </Writing>
                           <div className="form-foot">
                             <Submit>Add addendum</Submit>
                           </div>

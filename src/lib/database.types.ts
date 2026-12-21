@@ -728,6 +728,29 @@ export type Database = {
           { foreignKeyName: "demo_accounts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      dictionary_words: {
+        Row: {
+          workspace_id: string;
+          word: string;
+          added_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          word: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          word?: string;
+          added_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "dictionary_words_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       employees: {
         Row: {
           staff_id: string;
@@ -2578,6 +2601,38 @@ export type Database = {
         };
         Relationships: [
           { foreignKeyName: "services_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      snippets: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          trigger: string;
+          title: string;
+          body: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          trigger: string;
+          title?: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          trigger?: string;
+          title?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "snippets_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       staff: {

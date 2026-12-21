@@ -670,6 +670,7 @@ begin
    where x.industry = w.industry::text;
   -- What AIDE and the team sent went out; what came in was received.
   update public.messages set status = case when direction = 'out' then 'sent' else 'received' end, channel = 'sms' where workspace_id = ws;
+  perform app.seed_snippets(ws);
 end $$;
 
 create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)

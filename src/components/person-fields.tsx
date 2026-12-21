@@ -1,7 +1,8 @@
+import { Writing, WritingArea, type WritingSetup } from "@/components/writing";
 import type { Row } from "@/lib/database.types";
 
 /** The fields every record has. Date of birth only where it matters (clinics, gyms). */
-export function PersonFields({ person, dob, billing = false }: { person?: Partial<Row<"contacts">>; dob: boolean; billing?: boolean }) {
+export function PersonFields({ person, dob, billing = false, writing }: { person?: Partial<Row<"contacts">>; dob: boolean; billing?: boolean; writing?: WritingSetup }) {
   return (
     <>
       <div className="grid-2">
@@ -84,10 +85,16 @@ export function PersonFields({ person, dob, billing = false }: { person?: Partia
           </div>
         </>
       ) : null}
-      <label className="field">
-        Notes
-        <textarea name="notes" rows={2} defaultValue={person?.notes ?? ""} />
-      </label>
+      {writing ? (
+        <Writing setup={writing}>
+          <WritingArea name="notes" label="Notes" rows={2} defaultValue={person?.notes ?? ""} />
+        </Writing>
+      ) : (
+        <label className="field">
+          Notes
+          <textarea name="notes" rows={2} defaultValue={person?.notes ?? ""} />
+        </label>
+      )}
     </>
   );
 }
