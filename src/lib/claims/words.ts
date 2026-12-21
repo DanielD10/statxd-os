@@ -40,6 +40,12 @@ export function carc(code: string): string {
   return CARC[n] ?? `Reason ${n}`;
 }
 
+/** The same, to follow a comma: first letter lower case, the rest as written. */
+export const carcAfter = (code: string) => {
+  const t = carc(code);
+  return t[0].toLowerCase() + t.slice(1);
+};
+
 export const GROUP: Record<string, string> = { CO: "Write-off", PR: "Patient", OA: "Other", PI: "Payer" };
 
 export const POS: Record<string, string> = { "11": "Office", "10": "Telehealth, patient at home", "02": "Telehealth, patient elsewhere", "12": "Patient's home", "20": "Urgent care" };

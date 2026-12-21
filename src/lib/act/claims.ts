@@ -113,9 +113,10 @@ export async function postPayments(slug: string, fd: FormData): Promise<Result> 
       const r = must(await supabase.rpc("remit_post", { p_ws: ws.id, p_remit: { ...remit, file: raw.slice(0, 200_000) } as unknown as Json })) as {
         posted: number;
         unmatched: { claim_number: string }[];
+        payer: string;
       };
       const left = r.unmatched.length ? ` ${r.unmatched.length} didn't match a sent claim: ${r.unmatched.map((u) => u.claim_number).join(", ")}.` : "";
-      return done(`Posted ${r.posted} ${r.posted === 1 ? "claim" : "claims"} from ${remit.payer_name || "the insurer"}.${left}`);
+      return done(`Posted ${r.posted} ${r.posted === 1 ? "claim" : "claims"} from ${r.payer || "the insurer"}.${left}`);
     },
     BILLING,
   );

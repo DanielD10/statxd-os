@@ -266,7 +266,8 @@ export function suggest(ctx: CodingContext): Suggestion {
     }
     em = { code, basis, why };
     const pointers = dx.filter((d) => !/^Z23$/.test(d.code)).slice(0, 4).map((_, i) => i + 1);
-    lines.unshift({ code, modifiers: [], pointers: pointers.length ? pointers : [1], units: 1, why });
+    const lineWhy = basis === "time" ? `Coded by time: ${minutes} minutes on the day.` : `${MDM_NAME[level][0].toUpperCase()}${MDM_NAME[level].slice(1)} decision making, ${isNew ? "new" : "established"} patient.`;
+    lines.unshift({ code, modifiers: [], pointers: pointers.length ? pointers : [1], units: 1, why: lineWhy });
   }
 
   // Tests and procedures done in the room. A video visit has none.

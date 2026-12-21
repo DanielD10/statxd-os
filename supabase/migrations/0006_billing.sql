@@ -586,14 +586,18 @@ begin
       adjustments = coalesce(pl -> 'adjustments', '[]')
      where id = ln.id;
   end loop;
-  -- Claim-level adjustments (rare) count toward the write-off.
-  co := coalesce((select sum((a ->> 'amount')::numeric) from jsonb_array_elements(coalesce(p_data -> 'adjustments', '[]')) a where a ->> 'group' <> 'PR'), 0);
+  -- Only contractual reductions are written off: above the contracted rate (45),
+  -- Medicare's sequestration cut (253), over the charge (94). A denial stays
+  -- open until it's appealed, corrected or written off by a person.
+  co := coalesce((select sum((a ->> 'amount')::numeric) from jsonb_array_elements(coalesce(p_data -> 'adjustments', '[]')) a
+                   where a ->> 'group' <> 'PR' and a ->> 'reason' in ('45', '253', '94')), 0);
   update public.claims set
     paid = (select coalesce(sum(l.paid), 0) from public.claim_lines l where l.claim_id = c.id),
     patient_resp = (select coalesce(sum(l.patient_resp), 0) from public.claim_lines l where l.claim_id = c.id),
     allowed = (select coalesce(sum(coalesce(l.allowed, 0)), 0) from public.claim_lines l where l.claim_id = c.id),
     adjustment = co + (select coalesce(sum(x.amount), 0) from public.claim_lines l
-                        cross join lateral (select (a ->> 'amount')::numeric as amount from jsonb_array_elements(l.adjustments) a where a ->> 'group' <> 'PR') x
+                        cross join lateral (select (a ->> 'amount')::numeric as amount from jsonb_array_elements(l.adjustments) a
+                                            where a ->> 'group' <> 'PR' and a ->> 'reason' in ('45', '253', '94')) x
                        where l.claim_id = c.id),
     payer_claim_number = coalesce(nullif(p_data ->> 'payer_claim_number', ''), payer_claim_number),
     adjudicated_at = coalesce(nullif(p_data ->> 'adjudicated_at', '')::timestamptz, now()),
@@ -783,7 +787,7 @@ begin
   if not app.has_role(p_ws, '{owner,manager,billing}') then raise exception 'Only billing posts payments'; end if;
   select id into py from public.payers where workspace_id = p_ws and (payer_code = coalesce(p_remit ->> 'payer_code', '#') or name = p_remit ->> 'payer_name') limit 1;
   insert into public.remittances (workspace_id, payer_id, payer_name, trace, paid_on, amount, file)
-  values (p_ws, py, coalesce(p_remit ->> 'payer_name', ''), coalesce(p_remit ->> 'trace', ''), nullif(p_remit ->> 'paid_on', '')::date,
+  values (p_ws, py, coalesce((select p.name from public.payers p where p.id = py), p_remit ->> 'payer_name', ''), coalesce(p_remit ->> 'trace', ''), nullif(p_remit ->> 'paid_on', '')::date,
           coalesce(nullif(p_remit ->> 'amount', '')::numeric, 0), coalesce(p_remit ->> 'file', ''))
   returning * into r;
   for cl in select * from jsonb_array_elements(coalesce(p_remit -> 'claims', '[]')) loop
@@ -794,11 +798,11 @@ begin
       continue;
     end if;
     perform app.post_claim(c.id, cl || jsonb_build_object('adjudicated_at', coalesce(p_remit ->> 'paid_on', now()::text)));
-    perform app.claim_event(c.id, 'remit', 'From ' || coalesce(p_remit ->> 'payer_name', 'the insurer') || ' payment ' || coalesce(p_remit ->> 'trace', ''));
+    perform app.claim_event(c.id, 'remit', 'Posted from ' || coalesce(nullif(r.payer_name, ''), 'the insurer') || '''s payment ' || coalesce(p_remit ->> 'trace', ''));
     posted := posted + 1;
   end loop;
   update public.remittances set claim_count = posted where id = r.id;
-  return jsonb_build_object('id', r.id, 'posted', posted, 'unmatched', unmatched);
+  return jsonb_build_object('id', r.id, 'posted', posted, 'unmatched', unmatched, 'payer', r.payer_name);
 end $$;
 
 -- A visit with no insurance: billed to the patient at the practice's prices, less the self-pay discount.

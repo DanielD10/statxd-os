@@ -40,7 +40,7 @@ export default async function CodeVisit({ params }: { params: Promise<{ ws: stri
           </p>
           <h1>Code {c.patient.name}&rsquo;s visit</h1>
           <p className="lede">
-            {c.encounter.visit_type}, {shortDate(c.encounter.service_date)}. {c.patient.age !== null ? `${c.patient.age}, ` : ""}
+            {c.encounter.visit_type} on {shortDate(c.encounter.service_date)}. {c.patient.age !== null ? `Age ${c.patient.age}, ` : ""}
             {c.patient.new_patient ? "new to the practice" : "established patient"}.{" "}
             {c.policy ? `${c.policy.payer}, member ${c.policy.member_id || "ID missing"}.` : "No insurance on file."}
           </p>

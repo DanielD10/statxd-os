@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { claimAction, postByHand, saveClaim } from "@/lib/act/claims";
 import { ClaimForm } from "@/components/claim-form";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
-import { carc, GROUP, POS, STATUS } from "@/lib/claims/words";
+import { carc, carcAfter, GROUP, POS, STATUS } from "@/lib/claims/words";
 import { dateYear, money, shortDate, when } from "@/lib/format";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
 
@@ -199,7 +199,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                             </span>
                             {l.adjustments.map((a, i) => (
                               <div key={i} className="small quiet">
-                                {GROUP[a.group] ?? a.group} {money(a.amount)}: {a.group}-{a.reason}, {carc(a.reason).toLowerCase()}
+                                {GROUP[a.group] ?? a.group} {money(a.amount)}: {a.group}-{a.reason}, {carcAfter(a.reason)}
                               </div>
                             ))}
                             {short ? <div className="small mark">Allowed {money(contract! - Number(l.allowed))} under the contract. Ask the insurer to reprocess it.</div> : null}

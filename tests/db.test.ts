@@ -256,7 +256,10 @@ describe("billing and coding", () => {
       [demo.clinic.ws],
     );
     await q("update public.contacts set sex = 'F', address = '12 Elm St', city = 'San Antonio', state = 'TX', zip = '78229' where id = $1", [enc.contact_id]);
-    await q("update public.insurance_policies set eligibility = 'active', checked_at = now(), member_id = 'XJH123456789' where id = $1", [enc.policy_id]);
+    await q(
+      "update public.insurance_policies set eligibility = 'active', checked_at = now(), member_id = case payer when 'Medicare' then '1EG4TE5MK73' else 'XJH123456789' end where id = $1",
+      [enc.policy_id],
+    );
   });
 
   it("checks NPIs the way the registry does", async () => {
@@ -309,7 +312,7 @@ describe("billing and coding", () => {
     expect((file.practice as Row).npi).toBe("1234567893");
     const c = (file.claims as Row[])[0];
     expect((c.lines as Row[]).map((l) => l.code)).toEqual(["99213", "90656", "90471"]);
-    expect((c.policy as Row).member_id).toBe("XJH123456789");
+    expect(["XJH123456789", "1EG4TE5MK73"]).toContain((c.policy as Row).member_id);
     expect((await one("select table_name from public.audit_log order by id desc limit 1")).table_name).toBe("claim_export");
   });
 
@@ -348,6 +351,7 @@ describe("billing and coding", () => {
     expect(r.unmatched).toEqual([{ claim_number: "999999", paid: "10" }]);
     const after = await one("select status, paid::float, patient_resp::float, adjustment::float, allowed::float, payer_claim_number, patient_invoice_id from public.claims where id = $1", [claim]);
     expect(after).toMatchObject({ status: "paid", paid: 135, patient_resp: 40, adjustment: 50, allowed: 175, payer_claim_number: "26335000123" });
+    expect((await one("select detail from public.claim_events where claim_id = $1 and kind = 'remit'", [claim])).detail).toMatch(/payment EFT000123/);
     if (collected >= 40) expect(after.patient_invoice_id).toBeNull();
     else expect(Number((await one("select total from public.invoices where id = $1", [after.patient_invoice_id])).total)).toBe(40 - collected);
   });
@@ -360,7 +364,7 @@ describe("billing and coding", () => {
       adjustments: [{ group: "CO", reason: "50", amount: l.charge }],
     }));
     await as(billing, () => q("select public.remit_post($1, $2)", [demo.clinic.ws, JSON.stringify({ payer_name: "Whoever", claims: [{ claim_number: String(c.number), status_code: "4", lines }] })]));
-    expect(await one("select status, denial from public.claims where id = $1", [c.id])).toEqual({ status: "denied", denial: "CO-50" });
+    expect(await one("select status, denial, adjustment::float from public.claims where id = $1", [c.id])).toEqual({ status: "denied", denial: "CO-50", adjustment: 0 });
     expect((await one("select detail from public.claim_events where claim_id = $1 and kind = 'denied'", [c.id])).detail).toMatch(/Not medically necessary/);
     await as(billing, () => q("select public.claim_action($1, 'appeal', '{\"note\":\"Sent the note and the strep result\"}')", [c.id]));
     expect((await one("select status from public.claims where id = $1", [c.id])).status).toBe("appealed");

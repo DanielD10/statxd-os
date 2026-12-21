@@ -290,7 +290,9 @@ async function rest(req, url, claims, body) {
       .map((n) => {
         const ty = f.types[names.indexOf(n)];
         const v = args[n];
-        params.push(v === null ? null : typeof v === "object" ? JSON.stringify(v) : v);
+        // Postgres arrays take array literals; PostgREST converts JSON arrays the same way.
+        if (Array.isArray(v) && ty.endsWith("[]")) params.push(`{${v.map((x) => JSON.stringify(String(x))).join(",")}}`);
+        else params.push(v === null ? null : typeof v === "object" ? JSON.stringify(v) : v);
         return `${ident(n)} => $${params.length}::${ty}`;
       });
     const call = `public.${ident(name)}(${list.join(", ")})`;

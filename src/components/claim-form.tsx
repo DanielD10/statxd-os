@@ -64,7 +64,7 @@ export function ClaimForm({
         {dxSlots.map((d, i) => (
           <label key={i} className="field">
             <span className="small quiet">{i + 1}</span>
-            <input name={`dx_${i + 1}`} defaultValue={d?.code ?? ""} title={d?.label ?? undefined} autoCapitalize="characters" spellCheck={false} placeholder={i === 0 ? "J02.0" : ""} />
+            <input name={`dx_${i + 1}`} defaultValue={d?.code ?? ""} title={d?.label ?? undefined} aria-label={`Diagnosis ${i + 1}`} autoCapitalize="characters" spellCheck={false} />
           </label>
         ))}
       </fieldset>
@@ -88,16 +88,16 @@ export function ClaimForm({
                   {l?.why ? <p className="why">{l.why}</p> : l?.description ? <p className="why">{l.description}</p> : null}
                 </td>
                 <td>
-                  <input name={`mods_${i + 1}`} defaultValue={l?.modifiers.join(" ") ?? ""} aria-label={`Line ${i + 1} modifiers`} placeholder="25" autoCapitalize="characters" />
+                  <input name={`mods_${i + 1}`} defaultValue={l?.modifiers.join(" ") ?? ""} aria-label={`Line ${i + 1} modifiers`} autoCapitalize="characters" />
                 </td>
                 <td>
-                  <input name={`ptr_${i + 1}`} defaultValue={l?.pointers.join(" ") ?? ""} aria-label={`Line ${i + 1} diagnosis numbers`} placeholder="1" inputMode="numeric" />
+                  <input name={`ptr_${i + 1}`} defaultValue={l?.pointers.join(" ") ?? ""} aria-label={`Line ${i + 1} diagnosis numbers`} inputMode="numeric" />
                 </td>
                 <td className="num">
                   <input name={`units_${i + 1}`} defaultValue={l ? String(l.units) : ""} aria-label={`Line ${i + 1} units`} inputMode="decimal" />
                 </td>
                 <td className="num">
-                  <input name={`charge_${i + 1}`} defaultValue={l?.charge ? String(l.charge) : ""} aria-label={`Line ${i + 1} charge`} inputMode="decimal" placeholder="fee" />
+                  <input name={`charge_${i + 1}`} defaultValue={l?.charge ? String(l.charge) : ""} aria-label={`Line ${i + 1} charge`} inputMode="decimal" />
                 </td>
               </tr>
             ))}

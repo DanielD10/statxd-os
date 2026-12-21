@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sendClaims } from "@/lib/act/claims";
 import { ActionForm, Submit } from "@/components/forms";
-import { carc, STATUS } from "@/lib/claims/words";
+import { carcAfter, STATUS } from "@/lib/claims/words";
 import { daysBetween, money, moneyRound, plural, shortDate, when } from "@/lib/format";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
 
@@ -32,8 +32,11 @@ const OUT = ["submitted", "accepted", "appealed", "denied", "partial"];
 /** What's still owed by the insurer on a claim that's gone out. */
 const owedOn = (c: ClaimRow) => (c.status === "submitted" || c.status === "accepted" || c.status === "appealed" ? c.charge - c.paid - c.patient_resp - c.adjustment : 0);
 
-export default async function Claims({ params }: { params: Promise<{ ws: string }> }) {
+const LIMIT = 10;
+
+export default async function Claims({ params, searchParams }: { params: Promise<{ ws: string }>; searchParams: Promise<{ all?: string }> }) {
   const { ws: slug } = await params;
+  const { all } = await searchParams;
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, base, role, today } = ctx;
   if (ws.industry !== "clinic") redirect(base);
@@ -80,6 +83,15 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
   }
   const agingRows = [...aging.entries()].sort((a, b) => b[1].reduce((s, n) => s + n, 0) - a[1].reduce((s, n) => s + n, 0));
   const agingTotal = [0, 1, 2, 3].map((i) => agingRows.reduce((s, [, r]) => s + r[i], 0));
+  // Long lists show their first ten, with a link to the rest.
+  const cut = <T,>(key: string, rows: T[]) => (all === key ? rows : rows.slice(0, LIMIT));
+  const more = (key: string, n: number) =>
+    n > LIMIT && all !== key ? (
+      <p className="small" style={{ marginTop: 8 }}>
+        <Link href={`${base}/claims?all=${key}#${key}`}>Show all {n}</Link>
+      </p>
+    ) : null;
+  const readyTo = new Set(ready.map((c) => c.payer?.name ?? "")).size;
 
   return (
     <>
@@ -143,7 +155,7 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
                     </tr>
                   </thead>
                   <tbody>
-                    {toCode.slice(0, 30).map((v) => (
+                    {cut("code", toCode).map((v) => (
                       <tr key={v.encounter_id}>
                         <td>{v.patient}</td>
                         <td>
@@ -170,6 +182,7 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
             ) : (
               <p className="empty">Nothing to code. Visits land here when their notes are signed.</p>
             )}
+            {more("code", toCode.length)}
           </section>
 
           {ready.length ? (
@@ -179,7 +192,14 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
                 <span className="aside">Passed every check</span>
               </div>
               <ActionForm action={sendClaims.bind(null, slug)} reset={false}>
-                <ClaimTable rows={ready} base={base} name={name} pick={canBill} />
+                <p>
+                  {plural(ready.length, "claim")} to {plural(readyTo, "insurer")}, {money(ready.reduce((s, c) => s + c.charge, 0))} in charges. They go out together in one
+                  file; your clearinghouse sorts them by insurer.
+                </p>
+                <details className="fold">
+                  <summary>{canBill ? "See or untick claims" : "See the claims"}</summary>
+                  <ClaimTable rows={ready} base={base} name={name} pick={canBill} />
+                </details>
                 {canBill ? (
                   <div className="form-foot">
                     <Submit busy="Writing the file…">Send the ticked claims</Submit>
@@ -190,13 +210,13 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
           ) : null}
 
           {fix.length ? (
-            <section className="section">
+            <section className="section" id="fix">
               <div className="section-head">
                 <h2>Needs a fix</h2>
                 <span className="aside">Drafts and claims the clearinghouse sent back</span>
               </div>
               <ul className="lines">
-                {fix.map((c) => (
+                {cut("fix", fix).map((c) => (
                   <li key={c.id}>
                     <span>
                       <Link href={`${base}/claims/${c.id}`}>
@@ -212,24 +232,25 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
                   </li>
                 ))}
               </ul>
+              {more("fix", fix.length)}
             </section>
           ) : null}
 
           {denied.length ? (
-            <section className="section">
+            <section className="section" id="denied">
               <div className="section-head">
                 <h2>Denied or short-paid</h2>
                 <span className="aside">What the insurer said, in plain words</span>
               </div>
               <ul className="lines">
-                {denied.map((c) => (
+                {cut("denied", denied).map((c) => (
                   <li key={c.id}>
                     <span>
                       <Link href={`${base}/claims/${c.id}`}>
                         {name(c)}, claim {c.number}
                       </Link>
                       <span className="sub">
-                        {c.payer?.name}: {c.denial ? `${c.denial}, ${carc(c.denial).toLowerCase()}` : "some lines weren't paid"}
+                        {c.payer?.name}: {c.denial ? `${c.denial}, ${carcAfter(c.denial)}` : "some lines weren't paid"}
                       </span>
                     </span>
                     <span className="end small">
@@ -239,15 +260,17 @@ export default async function Claims({ params }: { params: Promise<{ ws: string 
                   </li>
                 ))}
               </ul>
+              {more("denied", denied.length)}
             </section>
           ) : null}
 
-          <section className="section">
+          <section className="section" id="out">
             <div className="section-head">
               <h2>With insurers</h2>
-              <span className="aside">Sent and waiting on payment</span>
+              <span className="aside">Sent and waiting on payment, longest out first</span>
             </div>
-            {out.length ? <ClaimTable rows={out} base={base} name={name} today={today} /> : <p className="empty">No claims out right now.</p>}
+            {out.length ? <ClaimTable rows={cut("out", out.slice().sort((a, b) => (a.submitted_at ?? "").localeCompare(b.submitted_at ?? "")))} base={base} name={name} today={today} /> : <p className="empty">No claims out right now.</p>}
+            {more("out", out.length)}
           </section>
 
           <section className="section">

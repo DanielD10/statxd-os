@@ -1755,3 +1755,8 @@ a.ticket:hover {
 .inline-edit .status {
   display: none;
 }
+
+.dx-grid input::placeholder,
+.claim-lines input::placeholder {
+  text-transform: none;
+}
