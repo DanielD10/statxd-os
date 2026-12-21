@@ -37,6 +37,8 @@ async function handle(req: Request, { params }: { params: Promise<{ ws: string }
       await supabase.from("payment_settings").update({ charges_enabled: a.charges_enabled, updated_at: new Date().toISOString() }).eq("workspace_id", ws.id);
       return settings(a.charges_enabled ? "ready" : "pending");
     }
+    // Only the owner's own button (a POST) makes the account; a link that's opened just goes back to Settings.
+    if (!account && req.method !== "POST") return settings("start");
     if (!account) {
       const a = await stripe<{ id: string }>("accounts", {
         country: "US",

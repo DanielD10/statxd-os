@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { money, phone as formatPhone, shortDate } from "@/lib/format";
 import { loadPay } from "@/lib/pay";
 
-export const metadata: Metadata = { title: "Pay your balance", robots: { index: false, follow: false } };
+// The link is the key to the page: it isn't indexed, and it isn't passed on to the sites it links to.
+export const metadata: Metadata = { title: "Pay your balance", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 const say = {
   paid: "Thank you. Your payment went through, and Stripe is emailing your receipt. It shows here within a few minutes.",
