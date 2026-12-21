@@ -95,6 +95,8 @@ begin
   today := (now() at time zone w.timezone)::date;
   for s in select * from public.staff where workspace_id = ws and active loop
     i := i + 1;
+    -- An owner takes a draw, not a paycheck: they're not on payroll.
+    continue when s.title = 'Owner';
     insert into public.staff_pay (staff_id, workspace_id, pay_type, rate)
     select s.id, ws, p.kind, p.rate from (select
       case when s.title in ('Physician', 'Owner', 'Estimator', 'Office manager') then 'salary'
@@ -336,7 +338,8 @@ begin
   end loop;
   perform app.seed_clinic_billing_setup(ws);
 
-  perform app.seed_schedule(ws, people, 0.35);
+  -- About fifteen visits a provider a day: a busy, ordinary family practice.
+  perform app.seed_schedule(ws, people, 0.55);
 
   insert into public.suppliers (workspace_id, name, contact, phone, lead_days) values (ws, 'Lone Star Medical Supply', 'Order desk', '2105550190', 2) returning id into sup1;
   insert into public.suppliers (workspace_id, name, contact, phone, lead_days) values (ws, 'Gulf Coast Biologics', 'Rep: Dana Kim', '7135550120', 5) returning id into sup2;
@@ -439,7 +442,8 @@ begin
   insert into public.suppliers (workspace_id, name, contact, phone, lead_days) values (ws, 'Alamo Restaurant Supply', 'Route 14', '2105550177', 1) returning id into sup2;
   foreach r slice 1 in array stock loop
     v := app.seed_item(ws, r[1], case when r[1] like 'Cups%' then 'Packaging' when r[1] in ('Espresso beans', 'Drip coffee beans') then 'Coffee' else 'Food' end, r[2],
-                       r[3]::numeric, null, r[4]::numeric, r[5]::numeric, r[6]::numeric, case when r[1] like '%beans' and r[1] <> 'Refried beans' then sup1 else sup2 end);
+                       -- A busy window keeps more on hand and reorders more; a few things still run low by today.
+                       r[3]::numeric, null, round(r[4]::numeric * 2.5, 1), round(r[5]::numeric * 2.5, 1), round(r[6]::numeric * 2.5, 1), case when r[1] like '%beans' and r[1] <> 'Refried beans' then sup1 else sup2 end);
     it := it || jsonb_build_object(r[1], v);
   end loop;
   foreach r slice 1 in array menu loop
@@ -456,7 +460,7 @@ begin
     continue when h is null or jsonb_typeof(h) = 'null';
     -- Times drawn first and put in order, so ticket numbers run with the clock.
     for t in select x from (select app.local_ts(w, d, (h ->> 0)::int + floor(random() * ((h ->> 1)::int - (h ->> 0)::int))::int) as x
-                              from generate_series(1, 22 + floor(random() * 12)::int)) s order by x loop
+                              from generate_series(1, 58 + floor(random() * 26)::int)) s order by x loop
       continue when t > now();
       insert into public.orders (workspace_id, contact_id, customer_name, channel, status, placed_at, stock_applied)
       values (ws, case when random() < 0.4 then people[1 + floor(random() * array_length(people, 1))::int] end,

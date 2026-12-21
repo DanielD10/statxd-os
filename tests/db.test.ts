@@ -86,7 +86,7 @@ describe("the demos", () => {
     expect(orders.applied as number).toBeGreaterThan(40);
     // Ingredients came off the shelf as the orders were finished.
     const milk = await one(`select on_hand::float from public.items where name = 'Whole milk'`);
-    expect(milk.on_hand as number).toBeLessThan(30);
+    expect(milk.on_hand as number).toBeLessThan(75);
     // And some of it ran low, which is what the reorder list is for.
     const low = await one(`select count(*)::int n from public.items i join public.workspaces w on w.id = i.workspace_id where w.industry = 'restaurant' and i.on_hand <= i.reorder_point`);
     expect(low.n as number).toBeGreaterThan(1);
@@ -248,10 +248,11 @@ describe("billing and coding", () => {
   beforeAll(async () => {
     billing = (await one("select app.create_auth_user('biller@example.com', 'biller-pass-123', 'Biller') id")).id as string;
     await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'billing')", [demo.clinic.ws, billing]);
-    // A signed visit from yesterday waiting to be coded, for an insured patient with no other claims.
+    // A signed visit from yesterday waiting to be coded, for an insured patient not seen in the last few days.
     const pat = await one(
       `select c.id as contact_id, p.id as policy_id from public.contacts c join public.insurance_policies p on p.contact_id = c.id and p.active
-        where c.workspace_id = $1 and not exists (select 1 from public.claims x where x.contact_id = c.id) limit 1`,
+        where c.workspace_id = $1 and not exists (select 1 from public.claims x where x.contact_id = c.id and x.service_date >= current_date - 3)
+          and not exists (select 1 from public.encounters x where x.contact_id = c.id and x.started_at > now() - interval '3 days') limit 1`,
       [demo.clinic.ws],
     );
     const prov = await one("select id from public.staff where workspace_id = $1 and npi is not null limit 1", [demo.clinic.ws]);
