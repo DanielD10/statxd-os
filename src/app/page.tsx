@@ -3,7 +3,7 @@ import { DEMO_DOORS, INDUSTRY, ROLE_LABEL, type Industry, type Role } from "@/li
 import { supabaseServer } from "@/lib/supabase/server";
 import { currentUser } from "@/lib/workspace";
 
-const DOOR_BUTTON: Record<Industry, string> = {
+const DOOR_BUTTON: Partial<Record<Industry, string>> = {
   clinic: "Open the clinic",
   restaurant: "Open the coffee window",
   contractor: "Open the roofing company",

@@ -12,7 +12,9 @@ create extension if not exists btree_gist with schema extensions;
 
 create schema if not exists app;
 
-create type public.industry as enum ('clinic', 'restaurant', 'contractor', 'wellness');
+-- The kinds of business. Each is the same core (people, schedule, stock,
+-- billing, team) with the rooms that business needs switched on.
+create type public.industry as enum ('clinic', 'restaurant', 'contractor', 'wellness', 'salon', 'auto', 'home_services', 'retail');
 create type public.member_role as enum ('owner', 'manager', 'provider', 'front_desk', 'billing', 'staff');
 
 /* ═══════════════════════ workspaces and people ═══════════════════════ */

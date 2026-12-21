@@ -539,6 +539,40 @@ describe("the front door", () => {
   });
 });
 
+describe("more kinds of business on the same core", () => {
+  it("opens a salon's book, an HVAC company's service requests, and a shop's money", async () => {
+    const owner = (await one("select app.create_auth_user('owner@shops.example.com', 'owner-pass-123', 'Shop Owner') id")).id as string;
+    const make = async (name: string, slug: string, industry: string) => {
+      const w = (await one("insert into public.workspaces (name, slug, industry, public_page) values ($1, $2, $3, true) returning id", [name, slug, industry])).id as string;
+      await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Owner')", [w, owner]);
+      return w;
+    };
+    const salon = await make("Fade Room", "fade-room", "salon");
+    const stylist = (await one("insert into public.staff (workspace_id, name, title) values ($1, 'Rey', 'Barber') returning id", [salon])).id;
+    await q("insert into public.services (workspace_id, name, minutes, price) values ($1, 'Haircut', 30, 35)", [salon]);
+    const front = (await as(null, () => one("select public.storefront('fade-room') s"))).s as Row;
+    expect(front).toMatchObject({ industry: "salon", books: true });
+    expect((front.services as Row[])[0]).toMatchObject({ name: "Haircut", minutes: 30 });
+    expect(stylist).toBeTruthy();
+
+    const hvac = await make("Cool Breeze Air", "cool-breeze", "home_services");
+    const r = (
+      await as(null, () =>
+        one("select public.request_estimate('cool-breeze', $1) r", [
+          JSON.stringify({ first_name: "Ana", last_name: "Diaz", phone: "2105550110", address: "9 Oak St", kind: "Not cooling", details: "Upstairs is 85 degrees." }),
+        ]),
+      )
+    ).r as Row;
+    expect(await one("select stage, source from public.jobs where workspace_id = $1 and number = $2", [hvac, r.number])).toEqual({ stage: "lead", source: "web" });
+    await as(owner, () => q("insert into public.jobs (workspace_id, title, asset) values ($1, 'Tune-up', 'Carrier 3-ton, 2014')", [hvac]));
+
+    const shop = await make("Pearl Street Goods", "pearl-goods", "retail");
+    const report = (await as(owner, () => one("select public.money_report($1, current_date - 30, current_date) r", [shop]))).r as Row;
+    expect(report).toMatchObject({ industry: "retail" });
+    expect((await as(null, () => one("select public.storefront('pearl-goods') s"))).s).toMatchObject({ books: false, services: [], menu: [] });
+  });
+});
+
 describe("getting people in", () => {
   it("sets up the first admin once, with the code", async () => {
     await q("insert into app.settings values ('setup_code_hash', extensions.crypt('open-sesame-42', extensions.gen_salt('bf')))");

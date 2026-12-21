@@ -5,12 +5,13 @@ import { askEstimate } from "@/lib/act/front";
 import { phone as formatPhone } from "@/lib/format";
 
 const KINDS = ["Roof repair", "Roof replacement", "Storm damage", "Kitchen remodel", "Bathroom remodel", "Siding", "Gutters", "Something else"];
+const SERVICE = ["Not cooling", "Not heating", "Leak", "No hot water", "Clogged drain", "Electrical problem", "Maintenance visit", "Something else"];
 
-export function EstimateRequest({ slug, kinds, phone }: { slug: string; kinds: string[]; phone: string | null }) {
+export function EstimateRequest({ slug, kinds, phone, service = false }: { slug: string; kinds: string[]; phone: string | null; service?: boolean }) {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [saving, start] = useTransition();
-  const options = [...new Set([...kinds, ...KINDS])];
+  const options = [...new Set([...kinds, ...(service ? SERVICE : KINDS)])];
 
   if (done) {
     return (
@@ -107,10 +108,10 @@ export function EstimateRequest({ slug, kinds, phone }: { slug: string; kinds: s
         ) : null}
         <div className="form-foot">
           <button className="btn" disabled={saving} aria-busy={saving}>
-            {saving ? "Sending…" : "Ask for an estimate"}
+            {saving ? "Sending…" : service ? "Ask for a service call" : "Ask for an estimate"}
           </button>
         </div>
-        <p className="small quiet">Estimates are free. We&rsquo;ll call to set a time to come look.</p>
+        <p className="small quiet">{service ? "We'll call to set a time. If water or gas is leaking now, call us instead." : "Estimates are free. We'll call to set a time to come look."}</p>
       </fieldset>
     </form>
   );

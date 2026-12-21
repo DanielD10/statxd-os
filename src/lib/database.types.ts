@@ -1018,6 +1018,7 @@ export type Database = {
           notes: string;
           created_at: string;
           source: string;
+          asset: string;
         };
         Insert: {
           id?: string;
@@ -1035,6 +1036,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           source?: string;
+          asset?: string;
         };
         Update: {
           id?: string;
@@ -1052,6 +1054,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           source?: string;
+          asset?: string;
         };
         Relationships: [
           { foreignKeyName: "jobs_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -2107,7 +2110,7 @@ export type Database = {
       storefront: { Args: { p_slug: string }; Returns: Json };
     };
     Enums: {
-      industry: "clinic" | "restaurant" | "contractor" | "wellness";
+      industry: "clinic" | "restaurant" | "contractor" | "wellness" | "salon" | "auto" | "home_services" | "retail";
       member_role: "owner" | "manager" | "provider" | "front_desk" | "billing" | "staff";
     };
     CompositeTypes: { [_ in never]: never };

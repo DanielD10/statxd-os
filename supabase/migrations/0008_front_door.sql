@@ -5,7 +5,17 @@
 
 alter table public.workspaces add column public_page boolean not null default false;
 alter table public.orders add column pickup_at timestamptz, add column phone text check (phone is null or phone ~ '^[0-9]{10}$');
-alter table public.jobs add column source text not null default 'staff' check (source in ('staff', 'phone', 'web', 'referral', 'aide'));
+alter table public.jobs add column source text not null default 'staff' check (source in ('staff', 'phone', 'web', 'referral', 'aide')),
+  -- What's being worked on: the vehicle at an auto shop, the unit or system for home services.
+  add column asset text not null default '' check (length(asset) <= 120);
+
+-- Which businesses take bookings into open times, and which take requests for work.
+create or replace function app.books_online(w public.workspaces) returns boolean language sql immutable as $$
+  select w.industry in ('wellness', 'salon', 'auto') or (w.industry = 'clinic' and (w.phi_enabled or w.is_demo))
+$$;
+create or replace function app.takes_requests(i public.industry) returns boolean language sql immutable as $$
+  select i in ('contractor', 'home_services')
+$$;
 
 -- Open to the public: on when the business says so. The demos always are.
 create or replace function app.storefront_ws(p_slug text) returns public.workspaces
@@ -63,8 +73,8 @@ begin
     'name', w.name, 'industry', w.industry, 'phone', w.phone, 'address', w.address, 'timezone', w.timezone, 'hours', w.hours,
     'is_demo', w.is_demo, 'tax_rate', w.tax_rate,
     -- A clinic books online only once it can hold patient information.
-    'books', w.industry = 'wellness' or (w.industry = 'clinic' and (w.phi_enabled or w.is_demo)),
-    'services', case when w.industry in ('clinic', 'wellness') then coalesce((
+    'books', app.books_online(w),
+    'services', case when w.industry in ('clinic', 'wellness', 'salon', 'auto') then coalesce((
         select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'category', s.category, 'minutes', s.minutes, 'price', s.price) order by s.category, s.price, s.name)
           from public.services s
          where s.workspace_id = w.id and s.active
@@ -74,7 +84,7 @@ begin
         select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'category', m.category, 'price', m.price) order by m.category, m.name)
           from public.menu_items m where m.workspace_id = w.id and m.active), '[]')
       else '[]' end,
-    'job_kinds', case when w.industry = 'contractor' then coalesce((
+    'job_kinds', case when app.takes_requests(w.industry) then coalesce((
         select jsonb_agg(k order by k) from (select distinct j.kind as k from public.jobs j where j.workspace_id = w.id and j.kind <> '') x), '[]')
       else '[]' end);
 end $$;
@@ -85,7 +95,7 @@ returns jsonb language plpgsql stable security definer set search_path = '' as $
 declare w public.workspaces; today date;
 begin
   w := app.storefront_ws(p_slug);
-  if w.id is null or w.industry not in ('clinic', 'wellness') then return '[]'; end if;
+  if w.id is null or not app.books_online(w) then return '[]'; end if;
   today := (now() at time zone w.timezone)::date;
   if p_day < today or p_day > today + 30 then return '[]'; end if;
   return coalesce((
@@ -150,7 +160,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare w public.workspaces; s public.services; st timestamptz; slot record; pick uuid; who uuid; a public.appointments; today date;
 begin
   w := app.storefront_ws(p_slug);
-  if w.id is null or not (w.industry = 'wellness' or (w.industry = 'clinic' and (w.phi_enabled or w.is_demo))) then
+  if w.id is null or not app.books_online(w) then
     raise exception 'This business doesn''t take bookings online. Please call';
   end if;
   perform app.front_checks(w, p_data, 'booking');
@@ -215,7 +225,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare w public.workspaces; who uuid; j public.jobs; kind text := left(trim(coalesce(p_data ->> 'kind', '')), 60); addr text := left(trim(coalesce(p_data ->> 'address', '')), 200);
 begin
   w := app.storefront_ws(p_slug);
-  if w.id is null or w.industry <> 'contractor' then raise exception 'This business doesn''t take requests online'; end if;
+  if w.id is null or not app.takes_requests(w.industry) then raise exception 'This business doesn''t take requests online'; end if;
   perform app.front_checks(w, p_data, 'estimate');
   if addr = '' then raise exception 'Add the address of the job'; end if;
   if trim(coalesce(p_data ->> 'details', '')) = '' then raise exception 'Tell us a little about the job'; end if;

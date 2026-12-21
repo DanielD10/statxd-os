@@ -15,7 +15,9 @@ export const STAGES = [
 ] as const;
 
 export async function TodayContractor({ ctx }: { ctx: Ctx }) {
-  const { supabase, ws, base, today } = ctx;
+  const { supabase, ws, base, today, words } = ctx;
+  const job = words.job ?? { one: "job", many: "jobs" };
+  const Cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   const monthStart = `${today.slice(0, 8)}01`;
   const [{ data: jobs }, owed, { appts }, { data: estimates }, { data: paidThisMonth }] = await Promise.all([
     supabase.from("jobs").select("id, number, title, stage, value, starts_on, contact:contacts(first_name, last_name)").eq("workspace_id", ws.id),
@@ -45,15 +47,15 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
         <div>
           <h1>{longDate(today)}</h1>
           <p className="lede">
-            {plural(underway.length, "job")} underway, {moneyRound(pipeline)} in the pipeline, and {moneyRound(owedTotal)} waiting to be paid.
+            {plural(underway.length, job.one, job.many)} underway, {moneyRound(pipeline)} in the pipeline, and {moneyRound(owedTotal)} waiting to be paid.
           </p>
         </div>
         <div className="actions">
           <Link className="btn" href={`${base}/jobs?new=1`}>
-            Add a job
+            Add a {job.one}
           </Link>
           <Link className="btn ghost" href={`${base}/jobs`}>
-            Open the job board
+            Open the {job.one} board
           </Link>
         </div>
       </div>
@@ -81,9 +83,9 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
         <div style={{ minWidth: 0 }}>
           <section className="section">
             <div className="section-head">
-              <h2>Jobs by stage</h2>
+              <h2>{Cap(job.many)} by stage</h2>
               <Link className="aside" href={`${base}/jobs`}>
-                Job board
+                {Cap(job.one)} board
               </Link>
             </div>
             <div className="table-wrap">
@@ -91,7 +93,7 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
                 <thead>
                   <tr>
                     <th>Stage</th>
-                    <th className="num">Jobs</th>
+                    <th className="num">{Cap(job.many)}</th>
                     <th className="num">Value</th>
                   </tr>
                 </thead>

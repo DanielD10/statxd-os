@@ -12,7 +12,7 @@ export default async function Inventory({ params, searchParams }: { params: Prom
   const { show } = await searchParams;
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, base, today, words } = ctx;
-  const title = ws.industry === "contractor" ? "Materials" : "Inventory";
+  const title = ctx.words.stock;
 
   const [{ data: items }, { data: lots }, { data: suppliers }, { data: orders }] = await Promise.all([
     supabase.from("items").select("*").eq("workspace_id", ws.id).order("category").order("name"),

@@ -7,6 +7,7 @@ import { ApptTag, InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { PersonFields } from "@/components/person-fields";
 import { age, dateYear, fullName, money, phone, qty, shortDate, time, when } from "@/lib/format";
+import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Record" };
@@ -30,7 +31,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
     ws.industry === "restaurant"
       ? supabase.from("orders").select("id, number, placed_at, total, status, order_lines(name, qty)").eq("contact_id", id).order("placed_at", { ascending: false }).limit(10)
       : Promise.resolve({ data: null }),
-    ws.industry === "contractor" ? supabase.from("jobs").select("id, number, title, stage, value").eq("contact_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: null }),
+    has(ws.industry, "jobs") ? supabase.from("jobs").select("id, number, title, stage, value").eq("contact_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: null }),
   ]);
 
   const owed = (invoices ?? []).filter((i) => i.kind !== "estimate" && i.status === "open").reduce((s, i) => s + Number(i.total) - Number(i.paid), 0);
@@ -140,7 +141,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             </section>
           ) : null}
 
-          {ws.industry === "contractor" ? (
+          {has(ws.industry, "jobs") ? (
             <section className="section">
               <div className="section-head">
                 <h2>Jobs</h2>

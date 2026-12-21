@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { clock, minutesIn, nowMs, phone as formatPhone, todayIn } from "@/lib/format";
+import type { Industry } from "@/lib/industry";
 import { supabasePublic } from "@/lib/supabase/public";
 import { Booking } from "./booking";
 import { EstimateRequest } from "./estimate";
@@ -10,7 +11,7 @@ import { OrderAhead } from "./order";
 
 type Front = {
   name: string;
-  industry: "clinic" | "restaurant" | "contractor" | "wellness";
+  industry: Industry;
   phone: string | null;
   address: string | null;
   timezone: string;
@@ -28,11 +29,15 @@ const load = cache(async (slug: string) => {
   return data as unknown as Front | null;
 });
 
-const ASK: Record<Front["industry"], string> = {
+const ASK: Record<Industry, string> = {
   clinic: "Book a visit",
   wellness: "Book a session",
+  salon: "Book an appointment",
+  auto: "Book a service appointment",
   restaurant: "Order ahead for pickup",
   contractor: "Ask for a free estimate",
+  home_services: "Ask for a service call",
+  retail: "Visit the shop",
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -71,14 +76,16 @@ export default async function Storefront({ params }: { params: Promise<{ slug: s
       </header>
 
       <h2 className="front-ask">{ASK[f.industry]}</h2>
-      {(f.industry === "clinic" || f.industry === "wellness") && f.books && f.services.length ? (
+      {f.books && f.services.length ? (
         <Booking slug={slug} services={f.services} hours={f.hours} today={today} tz={f.timezone} clinic={f.industry === "clinic"} phone={f.phone} />
       ) : f.industry === "restaurant" && f.menu.length ? (
         <OrderAhead slug={slug} menu={f.menu} taxRate={Number(f.tax_rate)} hours={f.hours} tz={f.timezone} openNow={openNow} phone={f.phone} nowMs={now} />
-      ) : f.industry === "contractor" ? (
-        <EstimateRequest slug={slug} kinds={f.job_kinds} phone={f.phone} />
+      ) : f.industry === "contractor" || f.industry === "home_services" ? (
+        <EstimateRequest slug={slug} kinds={f.job_kinds} phone={f.phone} service={f.industry === "home_services"} />
       ) : (
-        <p className="front-closed">Online booking isn&rsquo;t open yet. {f.phone ? `Call ${formatPhone(f.phone)}.` : ""}</p>
+        <p className="front-closed">
+          {f.industry === "retail" ? "Come see us during the hours below." : "Online booking isn\u2019t open yet."} {f.phone ? `Call ${formatPhone(f.phone)}.` : ""}
+        </p>
       )}
 
       <footer className="front-foot">

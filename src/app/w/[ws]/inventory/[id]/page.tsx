@@ -29,7 +29,7 @@ export default async function ItemPage({ params }: { params: Promise<{ ws: strin
       <div className="head">
         <div>
           <Link className="back" href={`${base}/inventory`}>
-            {ws.industry === "contractor" ? "Materials" : "Inventory"}
+            {ctx.words.stock}
           </Link>
           <h1>{item.name}</h1>
           <p className="lede">

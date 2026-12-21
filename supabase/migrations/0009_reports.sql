@@ -69,14 +69,18 @@ begin
   top as (
     select x.name, x.n, x.amount from (
       select coalesce(sv.name, a.title) as name, count(*) as n, sum(a.price) as amount from public.appointments a left join public.services sv on sv.id = a.service_id
-       where a.workspace_id = p_ws and w.industry in ('clinic', 'wellness') and a.status = 'completed' and a.starts_at >= t0 and a.starts_at < t1 group by 1
+       where a.workspace_id = p_ws and w.industry in ('clinic', 'wellness', 'salon') and a.status = 'completed' and a.starts_at >= t0 and a.starts_at < t1 group by 1
       union all
       select l.name, sum(l.qty), sum(l.qty * l.unit_price) from public.order_lines l join public.orders o on o.id = l.order_id
        where o.workspace_id = p_ws and w.industry = 'restaurant' and o.status = 'completed' and o.placed_at >= t0 and o.placed_at < t1 group by 1
       union all
       select coalesce(nullif(j.kind, ''), 'Other'), count(distinct j.id), sum(p.amount) from public.payments p
         join public.invoices i on i.id = p.invoice_id join public.jobs j on j.id = i.job_id
-       where p.workspace_id = p_ws and w.industry = 'contractor' and p.received_at >= t0 and p.received_at < t1 group by 1) x
+       where p.workspace_id = p_ws and w.industry in ('contractor', 'auto', 'home_services') and p.received_at >= t0 and p.received_at < t1 group by 1
+      union all
+      -- A shop: what sold, from its sales.
+      select l.description, sum(l.qty), sum(l.qty * l.unit_price) from public.invoice_lines l join public.invoices i on i.id = l.invoice_id
+       where i.workspace_id = p_ws and w.industry = 'retail' and i.kind in ('sale', 'invoice') and i.status = 'paid' and i.issued_on between p_from and p_to group by 1) x
      order by x.amount desc nulls last limit 8),
   ar as (
     select i.id, i.total - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = i.id), 0) as owed,

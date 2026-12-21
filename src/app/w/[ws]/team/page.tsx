@@ -45,7 +45,7 @@ export default async function Team({ params }: { params: Promise<{ ws: string }>
     <>
       <div className="head">
         <div>
-          <h1>{ws.industry === "contractor" ? "Crew" : "Team"}</h1>
+          <h1>{ctx.words.nav.find((n) => n.href === "team")?.label ?? "Team"}</h1>
           <p className="lede">
             {people.length} on the team, {openEntry.size} clocked in now.
             {pending.length ? ` ${pending.length} time-off ${pending.length === 1 ? "request is" : "requests are"} waiting.` : ""}

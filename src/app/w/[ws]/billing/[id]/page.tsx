@@ -6,6 +6,7 @@ import { MONEY } from "@/lib/act/run";
 import { InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
+import { has } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -183,7 +184,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
                   </label>
                   <label className="field">
                     Kind
-                    <select name="kind" defaultValue={ws.industry === "contractor" ? "labor" : "service"}>
+                    <select name="kind" defaultValue={has(ws.industry, "jobs") ? "labor" : "service"}>
                       <option value="service">Service</option>
                       <option value="labor">Labor</option>
                       <option value="material">Material</option>

@@ -24,7 +24,7 @@ export default async function Orders({ params }: { params: Promise<{ ws: string 
       <div className="head">
         <div>
           <Link className="back" href={`${base}/inventory`}>
-            {ws.industry === "contractor" ? "Materials" : "Inventory"}
+            {ctx.words.stock}
           </Link>
           <h1>Purchase orders</h1>
           <p className="lede">{open.length ? `${open.length} open, ${money(open.reduce((s, p) => s + Number(p.total), 0))} in all.` : "Nothing on order."}</p>

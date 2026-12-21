@@ -5,6 +5,7 @@ import { issueMaterial, moveJob, saveJob, startEstimate } from "@/lib/act/jobs";
 import { InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { fullName, money, phone, shortDate, units, when } from "@/lib/format";
+import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 import { STAGES } from "../../_today/contractor";
 
@@ -14,7 +15,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
   const { ws: slug, id } = await params;
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, base, today } = ctx;
-  if (ws.industry !== "contractor") redirect(base);
+  if (!has(ws.industry, "jobs")) redirect(base);
   const { data: job } = await supabase.from("jobs").select("*, contact:contacts(id, first_name, last_name, phone, email)").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
   if (!job) notFound();
 

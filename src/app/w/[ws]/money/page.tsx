@@ -7,6 +7,7 @@ import { loadWorkspace, requireRole } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Money" };
 
+const JOBS = ["contractor", "auto", "home_services"];
 const METHOD: Record<string, string> = { card: "Card", cash: "Cash", check: "Checks", insurance: "Insurance (posted by hand)", other: "Other" };
 const monthName = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
 
@@ -170,14 +171,16 @@ export default async function Money({ params, searchParams }: { params: Promise<
           {r.top.length ? (
             <section className="section">
               <div className="section-head">
-                <h2>{r.industry === "restaurant" ? "Best sellers" : r.industry === "contractor" ? "Paid work, by kind of job" : "Services, by what they brought in"}</h2>
+                <h2>{r.industry === "restaurant" || r.industry === "retail" ? "Best sellers" : JOBS.includes(r.industry) ? "Paid work, by kind of job" : "Services, by what they brought in"}</h2>
               </div>
               <ul className="lines">
                 {r.top.map((t) => (
                   <li key={t.name}>
                     <span>
                       {t.name}
-                      <span className="sub">{plural(Number(t.count), r.industry === "restaurant" ? "sold" : r.industry === "contractor" ? "job" : "visit", r.industry === "restaurant" ? "sold" : undefined)}</span>
+                      <span className="sub">
+                        {r.industry === "restaurant" || r.industry === "retail" ? `${Number(t.count)} sold` : plural(Number(t.count), JOBS.includes(r.industry) ? "job" : "visit")}
+                      </span>
                     </span>
                     <span className="end">{money(t.amount)}</span>
                   </li>

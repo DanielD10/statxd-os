@@ -5,6 +5,7 @@ import { MONEY } from "@/lib/act/run";
 import { InvoiceTag } from "@/components/bits";
 import { ActionForm, Submit } from "@/components/forms";
 import { dayBounds, fullName, money, moneyRound, shortDate } from "@/lib/format";
+import { has } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
 
 export const metadata: Metadata = { title: "Billing" };
@@ -140,7 +141,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
             <ActionForm action={newInvoice.bind(null, slug)}>
               <label className="field">
                 What
-                <select name="kind" defaultValue={ws.industry === "contractor" ? "estimate" : "invoice"}>
+                <select name="kind" defaultValue={has(ws.industry, "jobs") ? "estimate" : "invoice"}>
                   <option value="invoice">Invoice</option>
                   <option value="estimate">Estimate</option>
                 </select>

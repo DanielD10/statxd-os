@@ -165,11 +165,13 @@ export default async function Settings({ params }: { params: Promise<{ ws: strin
             <p>
               {ws.industry === "restaurant"
                 ? "Customers order ahead for pickup. Orders land on the board as online orders, paid at the window."
-                : ws.industry === "contractor"
-                  ? "People ask for a free estimate. Requests land as leads on the job board, with a message in the inbox."
-                  : ws.industry === "clinic"
-                    ? "Patients book their own visits into open times. Bookings land on the schedule marked as booked online."
-                    : "Members and new people book sessions into open times. Bookings land on the schedule marked as booked online."}
+                : ws.industry === "contractor" || ws.industry === "home_services"
+                  ? "People ask for an estimate or a service call. Requests land as leads on the board, with a message in the inbox."
+                  : ws.industry === "retail"
+                    ? "Your hours, address and phone number, for people looking you up."
+                    : ws.industry === "clinic"
+                      ? "Patients book their own visits into open times. Bookings land on the schedule marked as booked online."
+                      : "Customers book into open times. Bookings land on the schedule marked as booked online."}
             </p>
             {ws.industry === "clinic" && !ws.phi_enabled && !ws.is_demo ? (
               <p className="small quiet" style={{ marginTop: 8 }}>

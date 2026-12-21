@@ -102,7 +102,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ ws: stri
       // Cash-basis entries: what came in, split between income and the sales tax owed on it.
       rows = [["Date", "Entry", "Account", "Debit", "Credit", "Memo"]];
       let n = 0;
-      const income = ws.industry === "clinic" ? "Patient payments" : ws.industry === "restaurant" ? "Food and drink sales" : ws.industry === "contractor" ? "Job income" : "Membership and service income";
+      const INCOME: Record<string, string> = {
+        clinic: "Patient payments",
+        restaurant: "Food and drink sales",
+        contractor: "Job income",
+        home_services: "Service income",
+        auto: "Repair income",
+        wellness: "Membership and service income",
+        salon: "Service and product sales",
+        retail: "Product sales",
+      };
+      const income = INCOME[ws.industry] ?? "Sales income";
       for (const p of await payments()) {
         n += 1;
         const amt = Number(p.amount);

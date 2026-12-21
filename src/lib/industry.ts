@@ -10,17 +10,25 @@ const MONEY: Role[] = ["owner", "manager", "billing", "front_desk"];
 const LEAD: Role[] = ["owner", "manager"];
 const BOOKS: Role[] = ["owner", "manager", "billing"];
 
+/** The rooms a business can have. */
+export type Cap = "schedule" | "jobs" | "orders" | "members" | "clinical";
+
 type Config = {
   label: string;
   /** What this business calls the people it serves. */
   people: string;
   person: string;
   billing: string;
+  /** What a job is called here, when there are jobs. */
+  job?: { one: string; many: string; asset?: string };
+  /** What its stock is called. */
+  stock: string;
+  caps: Cap[];
   nav: NavItem[];
 };
 
 /**
- * One system, four kinds of business. The data model is shared; what
+ * One system, eight kinds of business. The data model is shared; what
  * changes is the vocabulary and which rooms are on the floor plan.
  */
 export const INDUSTRY: Record<Industry, Config> = {
@@ -29,6 +37,8 @@ export const INDUSTRY: Record<Industry, Config> = {
     people: "Patients",
     person: "patient",
     billing: "Billing",
+    stock: "Inventory",
+    caps: ["schedule", "clinical"],
     nav: [
       { href: "", label: "Today" },
       { href: "schedule", label: "Schedule" },
@@ -46,6 +56,8 @@ export const INDUSTRY: Record<Industry, Config> = {
     people: "Customers",
     person: "customer",
     billing: "Sales",
+    stock: "Inventory",
+    caps: ["orders"],
     nav: [
       { href: "", label: "Today" },
       { href: "orders", label: "Orders" },
@@ -62,6 +74,9 @@ export const INDUSTRY: Record<Industry, Config> = {
     people: "Clients",
     person: "client",
     billing: "Invoices",
+    job: { one: "job", many: "jobs" },
+    stock: "Materials",
+    caps: ["jobs", "schedule"],
     nav: [
       { href: "", label: "Today" },
       { href: "jobs", label: "Jobs" },
@@ -78,6 +93,8 @@ export const INDUSTRY: Record<Industry, Config> = {
     people: "Members",
     person: "member",
     billing: "Billing",
+    stock: "Inventory",
+    caps: ["schedule", "members"],
     nav: [
       { href: "", label: "Today" },
       { href: "check-in", label: "Check-in" },
@@ -90,7 +107,81 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "team", label: "Team" },
     ],
   },
+  salon: {
+    label: "Salon & barber",
+    people: "Clients",
+    person: "client",
+    billing: "Sales",
+    stock: "Products",
+    caps: ["schedule"],
+    nav: [
+      { href: "", label: "Today" },
+      { href: "schedule", label: "Schedule" },
+      { href: "people", label: "Clients" },
+      { href: "inventory", label: "Products" },
+      { href: "billing", label: "Sales", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
+      { href: "team", label: "Team" },
+    ],
+  },
+  auto: {
+    label: "Auto repair",
+    people: "Customers",
+    person: "customer",
+    billing: "Invoices",
+    job: { one: "work order", many: "work orders", asset: "Vehicle" },
+    stock: "Parts",
+    caps: ["jobs", "schedule"],
+    nav: [
+      { href: "", label: "Today" },
+      { href: "jobs", label: "Work orders" },
+      { href: "schedule", label: "Schedule" },
+      { href: "people", label: "Customers" },
+      { href: "inventory", label: "Parts" },
+      { href: "billing", label: "Invoices", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
+      { href: "team", label: "Team" },
+    ],
+  },
+  home_services: {
+    label: "Home services",
+    people: "Customers",
+    person: "customer",
+    billing: "Invoices",
+    job: { one: "service call", many: "service calls", asset: "Equipment" },
+    stock: "Parts",
+    caps: ["jobs", "schedule"],
+    nav: [
+      { href: "", label: "Today" },
+      { href: "jobs", label: "Service calls" },
+      { href: "schedule", label: "Schedule" },
+      { href: "people", label: "Customers" },
+      { href: "inventory", label: "Parts" },
+      { href: "billing", label: "Invoices", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
+      { href: "team", label: "Techs" },
+    ],
+  },
+  retail: {
+    label: "Shop",
+    people: "Customers",
+    person: "customer",
+    billing: "Sales",
+    stock: "Products",
+    caps: [],
+    nav: [
+      { href: "", label: "Today" },
+      { href: "billing", label: "Sales", roles: MONEY },
+      { href: "inventory", label: "Products" },
+      { href: "people", label: "Customers" },
+      { href: "money", label: "Money", roles: BOOKS },
+      { href: "team", label: "Team" },
+    ],
+  },
 };
+
+/** Does this kind of business have that room? */
+export const has = (i: Industry, cap: Cap) => INDUSTRY[i].caps.includes(cap);
 
 export const SETTINGS: NavItem = { href: "settings", label: "Settings", roles: LEAD };
 

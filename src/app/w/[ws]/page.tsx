@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { loadWorkspace } from "@/lib/workspace";
 import { TodayClinic } from "./_today/clinic";
 import { TodayContractor } from "./_today/contractor";
+import { TodayGeneral } from "./_today/general";
 import { TodayRestaurant } from "./_today/restaurant";
 import { TodayWellness } from "./_today/wellness";
 
@@ -16,8 +17,12 @@ export default async function Today({ params }: { params: Promise<{ ws: string }
     case "restaurant":
       return <TodayRestaurant ctx={ctx} />;
     case "contractor":
+    case "auto":
+    case "home_services":
       return <TodayContractor ctx={ctx} />;
     case "wellness":
       return <TodayWellness ctx={ctx} />;
+    default:
+      return <TodayGeneral ctx={ctx} />;
   }
 }
