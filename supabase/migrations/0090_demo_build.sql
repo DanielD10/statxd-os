@@ -14,4 +14,4 @@ select app.top_up_demos();
 
 -- The engine room stays shut, demo machinery included.
 revoke execute on all functions in schema app from public, anon, authenticated;
-grant execute on function app.is_member(uuid), app.has_role(uuid, public.member_role[]), app.role_in(uuid), app.is_platform_admin() to authenticated;
+grant execute on function app.is_member(uuid), app.has_role(uuid, public.member_role[]), app.role_in(uuid), app.is_platform_admin(), app.own_stub(uuid, uuid) to authenticated;

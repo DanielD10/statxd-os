@@ -606,6 +606,99 @@ export type Database = {
           { foreignKeyName: "demo_accounts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      employees: {
+        Row: {
+          staff_id: string;
+          workspace_id: string;
+          kind: string;
+          legal_name: string;
+          hire_date: string | null;
+          end_date: string | null;
+          exempt: boolean;
+          w4_on_file: boolean;
+          filing_status: string;
+          step2: boolean;
+          credits: number;
+          other_income: number;
+          deductions: number;
+          extra_withholding: number;
+          no_fit: boolean;
+          address: string;
+          city: string;
+          state: string;
+          zip: string;
+          ssn_enc: string | null;
+          ssn_last4: string | null;
+          pay_method: string;
+          bank_routing: string | null;
+          bank_account_enc: string | null;
+          bank_account_last4: string | null;
+          bank_type: string;
+          tip_code: string;
+        };
+        Insert: {
+          staff_id: string;
+          workspace_id: string;
+          kind?: string;
+          legal_name?: string;
+          hire_date?: string | null;
+          end_date?: string | null;
+          exempt?: boolean;
+          w4_on_file?: boolean;
+          filing_status?: string;
+          step2?: boolean;
+          credits?: number;
+          other_income?: number;
+          deductions?: number;
+          extra_withholding?: number;
+          no_fit?: boolean;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          ssn_enc?: string | null;
+          ssn_last4?: string | null;
+          pay_method?: string;
+          bank_routing?: string | null;
+          bank_account_enc?: string | null;
+          bank_account_last4?: string | null;
+          bank_type?: string;
+          tip_code?: string;
+        };
+        Update: {
+          staff_id?: string;
+          workspace_id?: string;
+          kind?: string;
+          legal_name?: string;
+          hire_date?: string | null;
+          end_date?: string | null;
+          exempt?: boolean;
+          w4_on_file?: boolean;
+          filing_status?: string;
+          step2?: boolean;
+          credits?: number;
+          other_income?: number;
+          deductions?: number;
+          extra_withholding?: number;
+          no_fit?: boolean;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          ssn_enc?: string | null;
+          ssn_last4?: string | null;
+          pay_method?: string;
+          bank_routing?: string | null;
+          bank_account_enc?: string | null;
+          bank_account_last4?: string | null;
+          bank_type?: string;
+          tip_code?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "employees_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: true; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "employees_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       encounters: {
         Row: {
           id: string;
@@ -1357,6 +1450,223 @@ export type Database = {
           { foreignKeyName: "orders_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      pay_run_items: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          run_id: string;
+          staff_id: string;
+          kind: string;
+          hours: number;
+          amount: number;
+          note: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          run_id: string;
+          staff_id: string;
+          kind: string;
+          hours?: number;
+          amount?: number;
+          note?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          run_id?: string;
+          staff_id?: string;
+          kind?: string;
+          hours?: number;
+          amount?: number;
+          note?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "pay_run_items_run_id_fkey"; columns: ["run_id"]; isOneToOne: false; referencedRelation: "pay_runs"; referencedColumns: ["id"] },
+          { foreignKeyName: "pay_run_items_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "pay_run_items_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      pay_runs: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          number: number | null;
+          period_start: string;
+          period_end: string;
+          pay_date: string;
+          kind: string;
+          status: string;
+          gross: number;
+          employee_taxes: number;
+          deductions: number;
+          net: number;
+          employer_taxes: number;
+          warnings: Json;
+          created_at: string;
+          approved_at: string | null;
+          approved_by: string | null;
+          paid_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          number?: number | null;
+          period_start: string;
+          period_end: string;
+          pay_date: string;
+          kind?: string;
+          status?: string;
+          gross?: number;
+          employee_taxes?: number;
+          deductions?: number;
+          net?: number;
+          employer_taxes?: number;
+          warnings?: Json;
+          created_at?: string;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          paid_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          number?: number | null;
+          period_start?: string;
+          period_end?: string;
+          pay_date?: string;
+          kind?: string;
+          status?: string;
+          gross?: number;
+          employee_taxes?: number;
+          deductions?: number;
+          net?: number;
+          employer_taxes?: number;
+          warnings?: Json;
+          created_at?: string;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          paid_at?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "pay_runs_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      pay_stubs: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          run_id: string;
+          staff_id: string;
+          kind: string;
+          pay_type: string;
+          rate: number;
+          regular_hours: number;
+          overtime_hours: number;
+          earnings: Json;
+          gross: number;
+          overtime_premium: number;
+          tips: number;
+          reimbursements: number;
+          fit_wages: number;
+          ss_wages: number;
+          medicare_wages: number;
+          futa_wages: number;
+          suta_wages: number;
+          fit: number;
+          ss: number;
+          medicare: number;
+          addl_medicare: number;
+          deductions: Json;
+          pretax: number;
+          post_tax: number;
+          net: number;
+          employer_ss: number;
+          employer_medicare: number;
+          futa: number;
+          suta: number;
+          pay_method: string;
+          check_number: number | null;
+          notes: Json;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          run_id: string;
+          staff_id: string;
+          kind?: string;
+          pay_type?: string;
+          rate?: number;
+          regular_hours?: number;
+          overtime_hours?: number;
+          earnings?: Json;
+          gross?: number;
+          overtime_premium?: number;
+          tips?: number;
+          reimbursements?: number;
+          fit_wages?: number;
+          ss_wages?: number;
+          medicare_wages?: number;
+          futa_wages?: number;
+          suta_wages?: number;
+          fit?: number;
+          ss?: number;
+          medicare?: number;
+          addl_medicare?: number;
+          deductions?: Json;
+          pretax?: number;
+          post_tax?: number;
+          net?: number;
+          employer_ss?: number;
+          employer_medicare?: number;
+          futa?: number;
+          suta?: number;
+          pay_method?: string;
+          check_number?: number | null;
+          notes?: Json;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          run_id?: string;
+          staff_id?: string;
+          kind?: string;
+          pay_type?: string;
+          rate?: number;
+          regular_hours?: number;
+          overtime_hours?: number;
+          earnings?: Json;
+          gross?: number;
+          overtime_premium?: number;
+          tips?: number;
+          reimbursements?: number;
+          fit_wages?: number;
+          ss_wages?: number;
+          medicare_wages?: number;
+          futa_wages?: number;
+          suta_wages?: number;
+          fit?: number;
+          ss?: number;
+          medicare?: number;
+          addl_medicare?: number;
+          deductions?: Json;
+          pretax?: number;
+          post_tax?: number;
+          net?: number;
+          employer_ss?: number;
+          employer_medicare?: number;
+          futa?: number;
+          suta?: number;
+          pay_method?: string;
+          check_number?: number | null;
+          notes?: Json;
+        };
+        Relationships: [
+          { foreignKeyName: "pay_stubs_run_id_fkey"; columns: ["run_id"]; isOneToOne: false; referencedRelation: "pay_runs"; referencedColumns: ["id"] },
+          { foreignKeyName: "pay_stubs_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "pay_stubs_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       payer_rates: {
         Row: {
           workspace_id: string;
@@ -1444,6 +1754,122 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "payments_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
           { foreignKeyName: "payments_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      payroll_deductions: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          staff_id: string;
+          kind: string;
+          label: string;
+          amount: number;
+          percent: number;
+          active: boolean;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          staff_id: string;
+          kind: string;
+          label?: string;
+          amount?: number;
+          percent?: number;
+          active?: boolean;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          staff_id?: string;
+          kind?: string;
+          label?: string;
+          amount?: number;
+          percent?: number;
+          active?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: "payroll_deductions_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "payroll_deductions_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      payroll_settings: {
+        Row: {
+          workspace_id: string;
+          legal_name: string;
+          ein: string | null;
+          address: string;
+          city: string;
+          state: string;
+          zip: string;
+          twc_account: string;
+          suta_rate: number;
+          suta_base: number;
+          deposit_schedule: string;
+          frequency: string;
+          period_anchor: string | null;
+          pay_delay: number;
+          workweek_start: number;
+          next_check: number;
+          bank_name: string;
+          bank_routing: string | null;
+          bank_account_enc: string | null;
+          bank_account_last4: string | null;
+          bank_type: string;
+          ach_company_id: string;
+          ach_balanced: boolean;
+        };
+        Insert: {
+          workspace_id: string;
+          legal_name?: string;
+          ein?: string | null;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          twc_account?: string;
+          suta_rate?: number;
+          suta_base?: number;
+          deposit_schedule?: string;
+          frequency?: string;
+          period_anchor?: string | null;
+          pay_delay?: number;
+          workweek_start?: number;
+          next_check?: number;
+          bank_name?: string;
+          bank_routing?: string | null;
+          bank_account_enc?: string | null;
+          bank_account_last4?: string | null;
+          bank_type?: string;
+          ach_company_id?: string;
+          ach_balanced?: boolean;
+        };
+        Update: {
+          workspace_id?: string;
+          legal_name?: string;
+          ein?: string | null;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+          twc_account?: string;
+          suta_rate?: number;
+          suta_base?: number;
+          deposit_schedule?: string;
+          frequency?: string;
+          period_anchor?: string | null;
+          pay_delay?: number;
+          workweek_start?: number;
+          next_check?: number;
+          bank_name?: string;
+          bank_routing?: string | null;
+          bank_account_enc?: string | null;
+          bank_account_last4?: string | null;
+          bank_type?: string;
+          ach_company_id?: string;
+          ach_balanced?: boolean;
+        };
+        Relationships: [
+          { foreignKeyName: "payroll_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       platform_admins: {
@@ -2097,10 +2523,16 @@ export type Database = {
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
       money_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      my_pay: { Args: { p_ws: string }; Returns: Json };
       my_workspaces: { Args: never; Returns: Json };
       note_export: { Args: { p_ws: string; p_kind: string }; Returns: undefined };
       open_times: { Args: { p_slug: string; p_service: string; p_day: string }; Returns: Json };
       order_ahead: { Args: { p_slug: string; p_data: Json }; Returns: Json };
+      pay_next: { Args: { p_ws: string }; Returns: Json };
+      pay_run_change: { Args: { p_run: string; p_kind: string; p_data?: Json }; Returns: string };
+      pay_run_start: { Args: { p_ws: string; p_kind?: string; p_pay_date?: string }; Returns: string };
+      pay_stub_view: { Args: { p_stub: string }; Returns: Json };
+      payroll_report: { Args: { p_ws: string; p_year: number; p_quarter?: number }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };

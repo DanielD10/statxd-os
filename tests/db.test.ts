@@ -440,6 +440,125 @@ describe("the money report", () => {
   });
 });
 
+describe("payroll", () => {
+  it("withholds federal income tax the way Publication 15-T does", async () => {
+    const fit = async (...a: unknown[]) => Number((await one("select app.fit_withholding($1, $2, $3, $4, $5, $6, $7, $8, $9) f", a)).f);
+    // 2026, single, every two weeks, $2,000: ($52,000 − $8,600 − $19,900) × 12% + $1,240, over 26 periods.
+    expect(await fit(2026, "single", false, 2000, 26, 0, 0, 0, 0)).toBe(156.15);
+    // 2027, married, monthly, $8,000, $4,400 in credits.
+    expect(await fit(2027, "married", false, 8000, 12, 0, 0, 4400, 0)).toBe(218.67);
+    // Step 2 checked uses the higher-rate table; extra withholding is added on top.
+    expect(await fit(2026, "single", true, 2000, 26, 0, 0, 0, 20)).toBeGreaterThan(await fit(2026, "single", false, 2000, 26, 0, 0, 0, 20));
+    // Under the standard deduction: nothing but the extra.
+    expect(await fit(2026, "married", false, 500, 26, 0, 0, 0, 15)).toBe(15);
+  });
+
+  it("splits hours into overtime by workweek, and stops Social Security and FUTA at their wage bases", async () => {
+    const owner = (await one("select app.create_auth_user('payroll@shop.example.com', 'payroll-pass-123', 'Owner') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Lone Star Pipe', 'lone-star-pipe', 'retail') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Owner')", [ws, owner]);
+    await q("insert into public.payroll_settings (workspace_id, legal_name, ein, frequency, period_anchor) values ($1, 'Lone Star Pipe, LLC', '74-1111111', 'weekly', date '2026-12-12')", [ws]);
+    const add = async (name: string, kind: string, rate: number) => {
+      const id = (await one("insert into public.staff (workspace_id, name, title) values ($1, $2, 'Hand') returning id", [ws, name])).id as string;
+      await q("insert into public.staff_pay (staff_id, workspace_id, pay_type, rate) values ($1, $2, $3, $4)", [id, ws, kind, rate]);
+      await q("insert into public.employees (staff_id, workspace_id, w4_on_file, filing_status) values ($1, $2, true, 'single')", [id, ws]);
+      return id;
+    };
+    const hand = await add("Rio Garza", "hourly", 20);
+    const boss = await add("Big Earner", "hourly", 20);
+    // Mon Dec 7 to Fri Dec 11, 2026: nine hours a day is 45 in the week.
+    for (let d = 7; d <= 11; d++) {
+      await q("insert into public.time_entries (workspace_id, staff_id, clock_in, clock_out) values ($1, $2, $3, $4)", [ws, hand, `2026-12-${d}T14:00:00Z`, `2026-12-${d}T23:00:00Z`]);
+    }
+    // Earlier this year, the big earner was paid almost up to the wage bases.
+    const past = (await one("insert into public.pay_runs (workspace_id, period_start, period_end, pay_date, status) values ($1, '2026-06-01', '2026-06-07', '2026-06-10', 'paid') returning id", [ws])).id;
+    await q("insert into public.pay_stubs (workspace_id, run_id, staff_id, gross, ss_wages, medicare_wages, futa_wages, suta_wages) values ($1, $2, $3, 199500, 184000, 199500, 6500, 8800)", [ws, past, boss]);
+    const run = (await one("insert into public.pay_runs (workspace_id, period_start, period_end, pay_date) values ($1, '2026-12-06', '2026-12-12', '2026-12-16') returning id", [ws])).id as string;
+    await as(owner, () => q("select public.pay_run_change($1, 'add', $2)", [run, JSON.stringify({ staff_id: boss, kind: "bonus", amount: 1000, note: "Year end" })]));
+    const stub = async (id: string) => one("select * from public.pay_stubs where run_id = $1 and staff_id = $2", [run, id]);
+    const h = await stub(hand);
+    expect(h).toMatchObject({ regular_hours: "40.00", overtime_hours: "5.00", gross: "950.00", overtime_premium: "50.00", ss: "58.90", medicare: "13.78" });
+    expect(Number(h.net)).toBeCloseTo(950 - Number(h.fit) - 58.9 - 13.78, 2);
+    const b = await stub(boss);
+    expect(b).toMatchObject({ gross: "1000.00", ss_wages: "500.00", ss: "31.00", addl_medicare: "4.50", futa_wages: "500.00", futa: "3.00", suta_wages: "200.00", suta: "5.40" });
+  });
+
+  it("runs the period that just ended, locks it on approval, and shows people their own stubs", async () => {
+    const paid = await q("select status, gross::float from public.pay_runs where workspace_id = $1 order by period_end", [demo.clinic.ws]);
+    expect(paid.map((r) => r.status)).toEqual(["paid", "paid"]);
+    expect(paid.every((r) => (r.gross as number) > 1000)).toBe(true);
+    const run = (await as(demo.clinic.user, () => one("select public.pay_run_start($1) id", [demo.clinic.ws]))).id as string;
+    await expect(as(demo.clinic.user, () => q("select public.pay_run_start($1)", [demo.clinic.ws]))).rejects.toThrow(/already has a run/);
+    const draft = await one("select status, warnings from public.pay_runs where id = $1", [run]);
+    expect(draft.status).toBe("draft");
+    expect((draft.warnings as string[]).join(" ")).toMatch(/no W-4 on file/);
+    // Nobody but owners and managers sees payroll.
+    const billing = (await one("select id from auth.users where email = 'biller@example.com'")).id as string;
+    expect(await as(billing, () => q("select * from public.pay_runs"))).toEqual([]);
+    await expect(as(billing, () => q("select public.pay_run_start($1)", [demo.clinic.ws]))).rejects.toThrow(/Only owners and managers/);
+    await expect(as(demo.clinic.user, () => q("update public.pay_stubs set net = 99999 where run_id = $1", [run]))).rejects.toThrow(/permission denied/);
+    // A nurse with a login sees her own stub once it's approved, and no one else's.
+    const nurse = (await one("select s.id from public.staff s join public.pay_stubs p on p.staff_id = s.id where p.run_id = $1 and s.title = 'Triage nurse'", [run])).id as string;
+    const login = (await one("select app.create_auth_user('rosa@larkspur.example.com', 'rosa-pass-123', 'Rosa') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'staff')", [demo.clinic.ws, login]);
+    await q("update public.staff set user_id = $1 where id = $2", [login, nurse]);
+    expect(await as(login, () => q("select id from public.pay_stubs where run_id = $1", [run]))).toEqual([]);
+    await as(demo.clinic.user, () => q("select public.pay_run_change($1, 'approve')", [run]));
+    const mine = await as(login, () => q("select staff_id from public.pay_stubs"));
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((m) => m.staff_id === nurse)).toBe(true);
+    expect((await one("select count(*)::int n from public.pay_stubs where run_id = $1 and pay_method = 'check' and net > 0 and check_number is null", [run])).n).toBe(0);
+    await expect(as(demo.clinic.user, () => q("select public.pay_run_change($1, 'add', $2)", [run, JSON.stringify({ staff_id: nurse, kind: "bonus", amount: 50 })]))).rejects.toThrow(/approved/);
+  });
+
+  it("pays a bonus on its own check at the flat supplemental rate, and pays salaried non-exempt overtime", async () => {
+    const ws = demo.contractor.ws;
+    const off = (await as(demo.contractor.user, () => one("select public.pay_run_start($1, 'off_cycle', current_date + 3) id", [ws]))).id as string;
+    const lead = (await one("select s.id from public.staff s join public.employees e on e.staff_id = s.id where s.workspace_id = $1 and s.title = 'Crew lead' order by s.name limit 1", [ws])).id as string;
+    await as(demo.contractor.user, () => q("select public.pay_run_change($1, 'add', $2)", [off, JSON.stringify({ staff_id: lead, kind: "bonus", amount: 1500, note: "Year end" })]));
+    const b = await one("select gross, fit, fit_wages, regular_hours from public.pay_stubs where run_id = $1 and staff_id = $2", [off, lead]);
+    expect(b.gross).toBe("1500.00");
+    expect(b.regular_hours).toBe("0.00");
+    expect(Number(b.fit)).toBeCloseTo(Number(b.fit_wages) * 0.22, 2);
+    expect((await one("select count(*)::int n from public.pay_stubs where run_id = $1", [off])).n).toBe(1);
+    // A salaried estimator who isn't exempt gets time and a half past 40, at the salary's hourly rate.
+    const est = (await one("select s.id from public.staff s where s.workspace_id = $1 and s.title = 'Estimator'", [ws])).id as string;
+    await q("update public.employees set exempt = false where staff_id = $1", [est]);
+    await q("insert into public.time_entries (workspace_id, staff_id, clock_in, clock_out) values ($1, $2, now() - interval '30 days', now() - interval '30 days' + interval '1 minute')", [ws, est]);
+    const run = (await as(demo.contractor.user, () => one("select public.pay_run_start($1) id", [ws]))).id as string;
+    const st = await one("select overtime_hours::float ot, overtime_premium::float prem, earnings from public.pay_stubs where run_id = $1 and staff_id = $2", [run, est]);
+    if ((st.ot as number) > 0) {
+      const ot = (st.earnings as Row[]).find((x) => x.kind === "overtime")!;
+      expect(Number(ot.rate)).toBeCloseTo((68000 / 2080) * 1.5, 2);
+      expect(st.prem as number).toBeCloseTo((st.ot as number) * (68000 / 2080) * 0.5, 1);
+    }
+    expect((st.earnings as Row[]).some((x) => x.kind === "salary")).toBe(true);
+  });
+
+  it("shows a stub with the year to date, and lists a person's own pay", async () => {
+    const stub = (await one("select st.id from public.pay_stubs st join public.pay_runs r on r.id = st.run_id where r.workspace_id = $1 and r.status = 'paid' order by r.pay_date desc limit 1", [demo.restaurant.ws])).id as string;
+    const v = (await as(demo.restaurant.user, () => one("select public.pay_stub_view($1) v", [stub]))).v as Row;
+    expect(Number((v.ytd as Row).gross)).toBeGreaterThanOrEqual(Number((v.stub as Row).gross));
+    expect((v.business as Row).ein).toMatch(/^74-/);
+    const stranger = (await one("select app.create_auth_user('nosy@example.com', 'nosy-pass-123', 'Nosy') id")).id as string;
+    expect((await as(stranger, () => one("select public.pay_stub_view($1) v", [stub]))).v).toBeNull();
+    expect((await as(stranger, () => one("select public.my_pay($1) v", [demo.restaurant.ws]))).v).toEqual([]);
+  });
+
+  it("adds up the quarter for Form 941 and the TWC report, and the year for W-2s", async () => {
+    const r = (await as(demo.clinic.user, () => one("select public.payroll_report($1, extract(year from current_date)::int, extract(quarter from current_date)::int) r", [demo.clinic.ws]))).r as Row;
+    const f = r.f941 as Row;
+    expect(Number(f.wages)).toBeGreaterThan(0);
+    expect(Number(f.fit)).toBeGreaterThan(0);
+    // Line 7: the computed taxes and what was actually withheld differ by cents at most.
+    const computed = Number(f.fit) + Number(f.ss_tax) + Number(f.medicare_tax) + Number(f.addl_medicare_tax);
+    expect(Math.abs(computed - Number(f.actual))).toBeLessThan(1);
+    expect(Number((r.twc as Row).tax)).toBeCloseTo(Number((r.twc as Row).taxable) * 0.027, 1);
+    const y = (await as(demo.clinic.user, () => one("select public.payroll_report($1, extract(year from current_date)::int) r", [demo.clinic.ws]))).r as Row;
+    expect((y.w2 as Row[]).length).toBeGreaterThan(3);
+  });
+});
+
 describe("the front door", () => {
   const anon = <T,>(fn: () => Promise<T>) => as(null, fn);
   const slug: Record<string, string> = {};

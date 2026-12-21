@@ -45,3 +45,10 @@ export function PoTag({ status }: { status: string }) {
   if (status === "cancelled") return <span className="tag off">cancelled</span>;
   return <span className="tag wait">draft, not sent</span>;
 }
+
+export function RunTag({ status }: { status: string }) {
+  if (status === "paid") return <span className="tag ok">paid</span>;
+  if (status === "approved") return <span className="tag wait">approved, not paid</span>;
+  if (status === "void") return <span className="tag off">void</span>;
+  return <span className="tag">draft</span>;
+}

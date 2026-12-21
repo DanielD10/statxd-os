@@ -183,6 +183,12 @@ export const INDUSTRY: Record<Industry, Config> = {
 /** Does this kind of business have that room? */
 export const has = (i: Industry, cap: Cap) => INDUSTRY[i].caps.includes(cap);
 
+/** Rooms every business has, whatever it does. */
+export const SHARED: NavItem[] = [
+  { href: "payroll", label: "Payroll", roles: LEAD },
+  { href: "pay", label: "My pay", roles: ["provider", "front_desk", "billing", "staff"] },
+];
+
 export const SETTINGS: NavItem = { href: "settings", label: "Settings", roles: LEAD };
 
 export const ROLE_LABEL: Record<Role, string> = {

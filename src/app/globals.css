@@ -625,6 +625,7 @@ time {
 .field {
   display: grid;
   gap: 5px;
+  align-content: start;
   font-size: 13px;
   font-weight: 520;
   color: var(--ink-2);
@@ -2074,4 +2075,240 @@ a.ticket:hover {
 
 .figures dd.neg {
   color: var(--danger);
+}
+
+/* ─────────────── payroll ─────────────── */
+
+/* The next payday: the period, the date money lands, and the one button. */
+.payday {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px 32px;
+  align-items: start;
+  padding: 4px 0 18px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.payday-when {
+  display: grid;
+  gap: 2px;
+}
+
+.payday-when strong {
+  font-size: 22px;
+  font-weight: 660;
+  font-stretch: var(--wide);
+  letter-spacing: -0.01em;
+}
+
+.payday-do {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+}
+
+.payday-do .fold {
+  justify-self: stretch;
+  text-align: right;
+}
+
+.payday-do .fold[open] .form {
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+
+.small-head {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--ink-2);
+}
+
+.warn-text {
+  color: #8a6a00;
+}
+
+.inline-remove {
+  display: inline;
+  margin-left: 10px;
+}
+
+.inline-remove .status {
+  display: inline;
+  margin-left: 6px;
+}
+
+.form-lines .line-no {
+  width: 46px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-lines tr.total td,
+.stub-table tr.total td {
+  font-weight: 640;
+  border-top: 1px solid var(--ink);
+}
+
+/* A pay stub: the business's letterhead, then the money in the order people read it. */
+.stub {
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  padding: 18px 22px 20px;
+  font-size: 13.5px;
+  max-width: 900px;
+}
+
+.stub header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.stub header > div,
+.stub-who > div {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+}
+
+.stub header strong {
+  font-size: 17px;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+
+.stub .stub-when {
+  text-align: right;
+}
+
+.stub-who {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.stub-who > div:last-child {
+  text-align: right;
+  color: var(--ink-2);
+}
+
+.stub-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stub-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 640;
+  color: var(--ink-2);
+  padding: 4px 6px 4px 0;
+  border-bottom: 1px solid var(--ink);
+}
+
+.stub-table td {
+  padding: 5px 6px 5px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.stub-table .num {
+  text-align: right;
+}
+
+.stub-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 28px;
+}
+
+.stub-net {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 24px;
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink-2);
+}
+
+.stub-net > div:last-child {
+  display: grid;
+  justify-items: end;
+  color: var(--ink);
+}
+
+.stub-net strong {
+  font-size: 26px;
+  font-weight: 700;
+  font-stretch: 104%;
+  font-variant-numeric: tabular-nums;
+}
+
+.stub-foot {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.stub-stack {
+  display: grid;
+  gap: 28px;
+}
+
+@media (max-width: 720px) {
+  .hide-narrow {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .payday {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payday-do {
+    justify-items: start;
+  }
+
+  .payday-do .fold {
+    text-align: left;
+  }
+
+  .stub header,
+  .stub-who,
+  .stub-net {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .stub .stub-when,
+  .stub-who > div:last-child {
+    text-align: left;
+  }
+
+  .stub-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .stub {
+    border: 0;
+    padding: 0;
+    max-width: none;
+  }
+
+  .stub-stack .stub {
+    break-after: page;
+  }
 }

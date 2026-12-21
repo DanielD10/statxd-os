@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MobileMenu, Nav, type NavEntry } from "@/components/nav";
-import { can, ROLE_LABEL, SETTINGS } from "@/lib/industry";
+import { can, ROLE_LABEL, SETTINGS, SHARED } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 
 export default async function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ ws: string }> }) {
@@ -9,7 +9,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
   const { ws, role, words, base } = ctx;
 
   const counts = await attention(ctx);
-  const items: NavEntry[] = [...words.nav, SETTINGS].filter((n) => can(role, n.roles)).map((n) => ({ href: n.href, label: n.label, count: counts[n.href] }));
+  const items: NavEntry[] = [...words.nav, ...SHARED, SETTINGS].filter((n) => can(role, n.roles)).map((n) => ({ href: n.href, label: n.label, count: counts[n.href] }));
 
   const foot = (
     <div className="rail-foot">

@@ -89,7 +89,7 @@ end $$;
 
 create or replace function app.seed_work(ws uuid)
 returns void language plpgsql security definer set search_path = '' as $$
-declare w public.workspaces; s record; d date; today date; i integer := 0;
+declare w public.workspaces; s record; d date; today date; i integer := 0; days_open integer; o integer; c integer;
 begin
   select * into w from public.workspaces where id = ws;
   today := (now() at time zone w.timezone)::date;
@@ -105,12 +105,20 @@ begin
                    when 'Nurse practitioner' then 58 when 'Triage nurse' then 38 when 'Medical assistant' then 19 when 'Front desk' then 17
                    when 'Barista' then 15 when 'Cook' then 17 when 'Crew lead' then 32 when 'Trainer' then 40 when 'Massage therapist' then 50
                    else 18 end as rate) p;
-    -- Six weeks of the time clock, so payroll and the money report have real hours.
+    -- Six weeks or so of the time clock, so payroll and the money report have real hours.
+    -- About five shifts a week; where the doors are open longer than a shift, half
+    -- the team opens and half closes.
+    days_open := (select count(*) from generate_series(0, 6) g where jsonb_typeof(w.hours -> g) = 'array');
     for d in select generate_series(date_trunc('month', today - interval '1 month')::date, today - 1, interval '1 day')::date loop
-      continue when w.hours -> extract(dow from d)::int is null or jsonb_typeof(w.hours -> extract(dow from d)::int) = 'null' or random() < 0.25;
+      continue when w.hours -> extract(dow from d)::int is null or jsonb_typeof(w.hours -> extract(dow from d)::int) = 'null'
+                 or random() < greatest(0.25, 1 - 5.0 / greatest(days_open, 1));
+      o := ((w.hours -> extract(dow from d)::int) ->> 0)::int;
+      c := ((w.hours -> extract(dow from d)::int) ->> 1)::int;
+      if c - o > 570 then
+        if i % 2 = 0 then c := o + 510; else o := c - 510; end if;
+      end if;
       insert into public.time_entries (workspace_id, staff_id, clock_in, clock_out)
-      values (ws, s.id, app.local_ts(w, d, ((w.hours -> extract(dow from d)::int) ->> 0)::int - 10 + floor(random() * 15)::int),
-                        app.local_ts(w, d, ((w.hours -> extract(dow from d)::int) ->> 1)::int - 20 + floor(random() * 30)::int));
+      values (ws, s.id, app.local_ts(w, d, o - 10 + floor(random() * 15)::int), app.local_ts(w, d, c - 20 + floor(random() * 30)::int));
     end loop;
   end loop;
   insert into public.time_off (workspace_id, staff_id, kind, starts_on, ends_on, status, note)
@@ -635,6 +643,7 @@ begin
     when 'wellness' then perform app.seed_wellness(ws, people);
   end case;
   perform app.seed_work(ws);
+  perform app.seed_payroll(ws);
   -- The texts AIDE handled, in each business's own words.
   insert into public.messages (workspace_id, contact_id, direction, body, by_aide, created_at)
   select ws, people[x.who], x.dir, x.body, x.dir = 'out', now() - x.ago
