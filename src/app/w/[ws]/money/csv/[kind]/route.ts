@@ -107,6 +107,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ ws: stri
         restaurant: "Food and drink sales",
         contractor: "Job income",
         home_services: "Service income",
+        oil_gas: "Field service income",
         auto: "Repair income",
         wellness: "Membership and service income",
         salon: "Service and product sales",

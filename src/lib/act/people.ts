@@ -2,6 +2,12 @@
 
 import { digits, done, maybe, must, text } from "@/lib/actions";
 import { run } from "@/lib/act/run";
+import { customFields } from "@/lib/custom";
+import { readCustom } from "@/lib/oil";
+import type { Ctx } from "@/lib/workspace";
+
+/** The business's own fields, when the form carried them. */
+const own = async (ctx: Ctx, fd: FormData, entity: string) => (fd.has("has_custom") ? { custom: readCustom(fd, await customFields(ctx, entity)) } : {});
 
 function fields(fd: FormData) {
   const lang = text(fd, "lang") === "es" ? "es" : "en";
@@ -28,19 +34,20 @@ function fields(fd: FormData) {
 }
 
 export async function addPerson(slug: string, fd: FormData) {
-  return run(slug, async ({ supabase, ws, base, words }) => {
+  return run(slug, async (ctx) => {
+    const { supabase, ws, base, words } = ctx;
     const f = fields(fd);
     if (!f.first_name) throw new Error("A first name is needed.");
-    const row = must(await supabase.from("contacts").insert({ workspace_id: ws.id, ...f }).select("id").single());
+    const row = must(await supabase.from("contacts").insert({ workspace_id: ws.id, ...f, ...(await own(ctx, fd, "contacts")) }).select("id").single());
     return done(`Added. Opening the ${words.person} record.`, `${base}/people/${row.id}`);
   });
 }
 
 export async function savePerson(slug: string, id: string, fd: FormData) {
-  return run(slug, async ({ supabase }) => {
+  return run(slug, async (ctx) => {
     const f = fields(fd);
     if (!f.first_name) throw new Error("A first name is needed.");
-    must(await supabase.from("contacts").update(f).eq("id", id));
+    must(await ctx.supabase.from("contacts").update({ ...f, ...(await own(ctx, fd, "contacts")) }).eq("id", id));
     return "Saved.";
   });
 }

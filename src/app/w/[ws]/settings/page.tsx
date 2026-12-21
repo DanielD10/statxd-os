@@ -3,6 +3,7 @@ import Link from "next/link";
 import { enablePatientData, invite, removeMember, saveBusiness, setPublicPage, setRole, tick } from "@/lib/act/settings";
 import { LEADS } from "@/lib/act/run";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { OwnFields } from "@/components/own-fields";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
@@ -326,6 +327,8 @@ export default async function Settings({ params }: { params: Promise<{ ws: strin
               </ul>
             ) : null}
           </section>
+
+          <OwnFields ctx={ctx} />
 
           <section className="section">
             <div className="section-head">

@@ -5,7 +5,10 @@ import { archivePerson, savePerson, sendMessage } from "@/lib/act/people";
 import { enroll } from "@/lib/act/wellness";
 import { ApptTag, InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
+import { CustomInputs } from "@/components/custom-fields";
 import { PersonFields } from "@/components/person-fields";
+import { customFields } from "@/lib/custom";
+import { showCustom } from "@/lib/oil";
 import { age, dateYear, fullName, money, phone, qty, shortDate, time, when } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
@@ -18,6 +21,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
   const { supabase, ws, base, words, today, role } = ctx;
   const { data: p } = await supabase.from("contacts").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
   if (!p) notFound();
+  const own = await customFields(ctx, "contacts");
 
   const [{ data: appts }, { data: invoices }, { data: msgs }, { data: memberships }, { data: plans }, { data: checkins }, { data: orders }, { data: jobs }] = await Promise.all([
     supabase.from("appointments").select("id, starts_at, status, service:services(name), staff:staff(name)").eq("contact_id", id).order("starts_at", { ascending: false }).limit(12),
@@ -258,11 +262,25 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             </ActionForm>
           </section>
 
+          {own.some((f) => showCustom(f, (p.custom as Record<string, unknown>)?.[f.key])) ? (
+            <section className="section">
+              <ul className="lines">
+                {own.map((f) => (
+                  <li key={f.id}>
+                    <span>{f.label}</span>
+                    <span className="end">{showCustom(f, (p.custom as Record<string, unknown>)?.[f.key])}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
           <section className="section">
             <details className="drawer">
               <summary>Edit details</summary>
               <ActionForm action={savePerson.bind(null, slug, id)} reset={false}>
                 <PersonFields person={p} dob={ws.industry === "clinic" || ws.industry === "wellness"} billing={ws.industry === "clinic"} />
+                <CustomInputs fields={own} values={p.custom as Record<string, unknown>} />
                 <div className="form-foot">
                   <Submit>Save</Submit>
                 </div>

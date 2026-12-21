@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Enum } from "@/lib/database.types";
 import { supabaseServer } from "@/lib/supabase/server";
 
-const OPEN: Enum<"industry">[] = ["clinic", "restaurant", "contractor", "wellness"];
+const OPEN: Enum<"industry">[] = ["clinic", "restaurant", "contractor", "wellness", "oil_gas"];
 
 /**
  * A demo door. The server holds the demo password; the database resets the

@@ -57,8 +57,8 @@ beforeAll(async () => {
 }, 120_000);
 
 describe("the demos", () => {
-  it("builds four working businesses", async () => {
-    expect(Object.keys(demo).sort()).toEqual(["clinic", "contractor", "restaurant", "wellness"]);
+  it("builds five working businesses", async () => {
+    expect(Object.keys(demo).sort()).toEqual(["clinic", "contractor", "oil_gas", "restaurant", "wellness"]);
     const counts = await q(`
       select w.industry,
         (select count(*) from public.contacts c where c.workspace_id = w.id)::int as contacts,
@@ -66,7 +66,7 @@ describe("the demos", () => {
         (select count(*) from public.items i where i.workspace_id = w.id)::int as items,
         (select count(*) from public.invoices v where v.workspace_id = w.id)::int as invoices
       from public.workspaces w order by w.industry`);
-    const people: Record<string, number> = { clinic: 236, restaurant: 36, contractor: 36, wellness: 94 };
+    const people: Record<string, number> = { clinic: 236, restaurant: 36, contractor: 36, wellness: 94, oil_gas: 4 };
     for (const c of counts) {
       expect(c.contacts as number).toBeGreaterThanOrEqual(people[c.industry as string]);
       expect(c.items as number).toBeGreaterThan(4);
@@ -556,6 +556,78 @@ describe("payroll", () => {
     expect(Number((r.twc as Row).tax)).toBeCloseTo(Number((r.twc as Row).taxable) * 0.027, 1);
     const y = (await as(demo.clinic.user, () => one("select public.payroll_report($1, extract(year from current_date)::int) r", [demo.clinic.ws]))).r as Row;
     expect((y.w2 as Row[]).length).toBeGreaterThan(3);
+  });
+});
+
+describe("oil and gas", () => {
+  const ws = () => demo.oil_gas.ws;
+  const owner = () => demo.oil_gas.user;
+  let pumper = "";
+
+  beforeAll(async () => {
+    pumper = (await one("select app.create_auth_user('benny@escondido.example.com', 'benny-pass-123', 'Benny') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'staff', 'Benny Ochoa')", [ws(), pumper]);
+  });
+
+  it("rolls the gauge sheet up into production, value and what needs a look", async () => {
+    const r = (await as(owner(), () => one("select public.production_report($1, (current_date - 14)::date, (current_date - 1)::date) r", [ws()]))).r as Row;
+    const t = r.totals as Row;
+    expect(Number(t.oil)).toBeGreaterThan(1000);
+    expect(Number(t.boe)).toBeCloseTo(Number(t.oil) + Number(t.gas) / 6, 1);
+    const flags = (r.flags as Row[]).map((f) => `${f.name}: ${f.kind}`);
+    expect(flags).toEqual(expect.arrayContaining(["Dos Rios 1: missing", "Kittredge 1H: down", "Garza Unit 2H: drop", "Pena Ranch 4: water"]));
+    expect((r.flags as Row[]).find((f) => f.kind === "down")!.text).toBe("Down 9 hours (power)");
+    // Each lease's value: barrels and mcf at the owner's prices, less Texas production tax, times the lease's NRI.
+    const garza = (r.leases as Row[]).find((l) => l.name === "Garza Unit")!;
+    expect(Number(garza.gross)).toBeCloseTo(Number(garza.oil) * 65 + Number(garza.gas) * 3, 2);
+    expect(Number(garza.tax)).toBeCloseTo(Number(garza.oil) * (65 * 0.046 + 0.00625) + Number(garza.gas) * (3 * 0.075 + 0.000667), 2);
+    expect(Number(garza.net)).toBeCloseTo((Number(garza.gross) - Number(garza.tax)) * 0.75, 2);
+    expect((r.custom as Row[]).map((c) => c.key)).toEqual(["chemical_gal", "tank_ft"]);
+  });
+
+  it("lets a pumper log and correct a day's readings, but not for another business or tomorrow", async () => {
+    const well = (await one("select id from public.wells where workspace_id = $1 and name = 'Dos Rios 1'", [ws()])).id as string;
+    const rows = (v: number) => JSON.stringify([{ well_id: well, oil: v, gas: 540, water: 5, tubing: 620, casing: 890, hours: 24, custom: { tank_ft: 7.5 } }]);
+    expect((await as(pumper, () => one("select public.log_readings($1, current_date - 1, $2) n", [ws(), rows(5.5)]))).n).toBe(1);
+    await as(pumper, () => q("select public.log_readings($1, current_date - 1, $2)", [ws(), rows(6.25)]));
+    const r = await one("select oil_bbl, custom from public.well_readings where well_id = $1 and day = current_date - 1", [well]);
+    expect(r.oil_bbl).toBe("6.25");
+    expect(r.custom).toEqual({ tank_ft: 7.5 });
+    await expect(as(pumper, () => q("select public.log_readings($1, current_date + 2, $2)", [ws(), rows(1)]))).rejects.toThrow(/hasn't happened/);
+    await expect(as(demo.clinic.user, () => q("select public.log_readings($1, current_date - 1, $2)", [demo.clinic.ws, rows(1)]))).rejects.toThrow(/isn't in this business/);
+    await expect(as(pumper, () => q("insert into public.wells (workspace_id, lease_id, name) select $1, id, 'Wildcat 1' from public.leases where workspace_id = $1 limit 1", [ws()]))).rejects.toThrow();
+  });
+
+  it("takes a field ticket from draft to signed to invoiced, and holds it to what was signed", async () => {
+    const cust = (await one("select id from public.contacts where workspace_id = $1 and first_name = 'Cuervo Resources'", [ws()])).id as string;
+    const pu = await one("select id, meter_hours::float h from public.equipment where workspace_id = $1 and unit_number = 'PU-3'", [ws()]);
+    const guides = await one("select id, on_hand::float n from public.items where workspace_id = $1 and name = 'Rod guides, molded'", [ws()]);
+    const t = (await as(pumper, () => one("insert into public.field_tickets (workspace_id, contact_id, lease_name, well_name, description, po_number) values ($1, $2, 'Cuervo State', 'Cuervo State 9', 'Pulled rods', '45301') returning id", [ws(), cust]))).id as string;
+    await as(pumper, () =>
+      q(
+        "insert into public.field_ticket_lines (workspace_id, ticket_id, kind, equipment_id, item_id, description, qty, unit, rate) values ($1, $2, 'equipment', $3, null, 'Pulling unit 3', 6, 'hr', 285), ($1, $2, 'material', null, $4, 'Rod guides', 10, 'ea', 14)",
+        [ws(), t, pu.id, guides.id],
+      ),
+    );
+    expect((await one("select subtotal from public.field_tickets where id = $1", [t])).subtotal).toBe("1850.00");
+    await expect(as(pumper, () => q("update public.field_tickets set status = 'invoiced' where id = $1", [t]))).rejects.toThrow(/permission denied/);
+    await expect(as(pumper, () => q("select public.ticket_action($1, 'sign', '{}')", [t]))).rejects.toThrow(/name of the person signing/);
+    await as(pumper, () => q("select public.ticket_action($1, 'sign', $2)", [t, JSON.stringify({ name: "J. Whitaker" })]));
+    expect((await one("select meter_hours::float h from public.equipment where id = $1", [pu.id])).h).toBe((pu.h as number) + 6);
+    expect((await one("select on_hand::float n from public.items where id = $1", [guides.id])).n).toBe((guides.n as number) - 10);
+    await expect(as(pumper, () => q("update public.field_ticket_lines set qty = 2 where ticket_id = $1", [t]))).rejects.toThrow(/signed/);
+    await expect(as(pumper, () => q("update public.field_tickets set description = 'Something else' where id = $1", [t]))).rejects.toThrow(/signed/);
+    await expect(as(pumper, () => q("select public.ticket_action($1, 'invoice')", [t]))).rejects.toThrow(/Billing makes invoices/);
+    const inv = (await as(owner(), () => one("select public.ticket_action($1, 'invoice') id", [t]))).id as string;
+    const i = await one("select subtotal, total, notes, due_on - issued_on as net from public.invoices where id = $1", [inv]);
+    expect(i.subtotal).toBe("1850.00");
+    expect(i.notes).toMatch(/Field ticket \d+, Cuervo State, Cuervo State 9, PO 45301/);
+    expect(i.net).toBe(30);
+    expect((await q("select description from public.invoice_lines where invoice_id = $1 order by description", [inv])).map((l) => l.description)).toEqual(["Pulling unit 3 (6 hr)", "Rod guides (10 ea)"]);
+    await expect(as(owner(), () => q("select public.ticket_action($1, 'void')", [t]))).rejects.toThrow(/Void the invoice first/);
+    const f = (await as(owner(), () => one("select public.field_report($1, current_date - 30, current_date) r", [ws()]))).r as Row;
+    expect(Number((f.unbilled as Row).count)).toBeGreaterThan(0);
+    expect((f.equipment as Row[]).find((e) => e.name === "Hot oiler 2")!.status).toBe("down");
   });
 });
 

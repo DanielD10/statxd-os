@@ -99,11 +99,12 @@ begin
     continue when s.title = 'Owner';
     insert into public.staff_pay (staff_id, workspace_id, pay_type, rate)
     select s.id, ws, p.kind, p.rate from (select
-      case when s.title in ('Physician', 'Owner', 'Estimator', 'Office manager') then 'salary'
+      case when s.title in ('Physician', 'Owner', 'Estimator', 'Office manager', 'Production engineer') then 'salary'
            when s.title in ('Trainer', 'Massage therapist') then 'commission' else 'hourly' end as kind,
       case s.title when 'Physician' then 235000 when 'Owner' then 85000 when 'Estimator' then 68000 when 'Office manager' then 52000
                    when 'Nurse practitioner' then 58 when 'Triage nurse' then 38 when 'Medical assistant' then 19 when 'Front desk' then 17
                    when 'Barista' then 15 when 'Cook' then 17 when 'Crew lead' then 32 when 'Trainer' then 40 when 'Massage therapist' then 50
+                   when 'Production engineer' then 118000 when 'Pumper' then 27 when 'Rig operator' then 34 when 'Floorhand' then 24 when 'Truck driver' then 26
                    else 18 end as rate) p;
     -- Six weeks or so of the time clock, so payroll and the money report have real hours.
     -- About five shifts a week; where the doors are open longer than a shift, half
@@ -621,7 +622,7 @@ begin
   perform setseed(0.27);
   select * into w from public.workspaces where id = ws;
   -- A practice or a gym knows a few hundred people; a coffee window or a roofer, a few dozen.
-  total := case w.industry when 'clinic' then 240 when 'wellness' then 96 else 36 end;
+  total := case w.industry when 'clinic' then 240 when 'wellness' then 96 when 'oil_gas' then 0 else 36 end;
   for i in 1 .. total loop
     f := 1 + (i - 1) % 36;
     l := 1 + ((i - 1) * 7 + (i - 1) / 36) % 36;
@@ -641,6 +642,7 @@ begin
     when 'restaurant' then perform app.seed_restaurant(ws, people);
     when 'contractor' then perform app.seed_contractor(ws, people);
     when 'wellness' then perform app.seed_wellness(ws, people);
+    when 'oil_gas' then perform app.seed_oil(ws);
   end case;
   perform app.seed_work(ws);
   perform app.seed_payroll(ws);

@@ -8,6 +8,8 @@ import { fullName, money, phone, shortDate, units, when } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 import { stagesFor } from "../../_today/contractor";
+import { CustomInputs } from "@/components/custom-fields";
+import { customFields } from "@/lib/custom";
 
 export const metadata: Metadata = { title: "Job" };
 
@@ -18,6 +20,8 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
   if (!has(ws.industry, "jobs")) redirect(base);
   const { data: job } = await supabase.from("jobs").select("*, contact:contacts(id, first_name, last_name, phone, email)").eq("id", id).eq("workspace_id", ws.id).maybeSingle();
   if (!job) notFound();
+  const own = await customFields(ctx, "jobs");
+  const ownValues = (job.custom as Record<string, unknown>) ?? {};
 
   const [{ data: docs }, { data: moves }, { data: items }, { data: crew }] = await Promise.all([
     supabase.from("invoices").select("id, number, kind, status, total, paid, issued_on, due_on").eq("job_id", id).order("issued_on"),
@@ -204,6 +208,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
                 Notes
                 <textarea name="notes" rows={3} defaultValue={job.notes} />
               </label>
+              <CustomInputs fields={own} values={ownValues} />
               <div className="form-foot">
                 <Submit>Save</Submit>
               </div>

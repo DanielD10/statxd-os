@@ -3,6 +3,8 @@
 import { done, maybe, maybeNumber, must, number, text } from "@/lib/actions";
 import { qty } from "@/lib/format";
 import { MONEY, run } from "@/lib/act/run";
+import { customFields } from "@/lib/custom";
+import { readCustom } from "@/lib/oil";
 
 const STAGES = ["lead", "estimating", "scheduled", "in_progress", "punch_list", "complete", "lost"] as const;
 type Stage = (typeof STAGES)[number];
@@ -39,7 +41,9 @@ export async function moveJob(slug: string, id: string, stage: Stage) {
 }
 
 export async function saveJob(slug: string, id: string, fd: FormData) {
-  return run(slug, async ({ supabase }) => {
+  return run(slug, async (ctx) => {
+    const { supabase } = ctx;
+    const custom = fd.has("has_custom") ? { custom: readCustom(fd, await customFields(ctx, "jobs")) } : {};
     must(
       await supabase
         .from("jobs")
@@ -53,6 +57,7 @@ export async function saveJob(slug: string, id: string, fd: FormData) {
           ends_on: maybe(fd, "ends_on"),
           crew: fd.getAll("crew").map(String),
           notes: text(fd, "notes"),
+          ...custom,
         })
         .eq("id", id),
     );

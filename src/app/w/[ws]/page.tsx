@@ -3,6 +3,7 @@ import { loadWorkspace } from "@/lib/workspace";
 import { TodayClinic } from "./_today/clinic";
 import { TodayContractor } from "./_today/contractor";
 import { TodayGeneral } from "./_today/general";
+import { TodayOil } from "./_today/oil";
 import { TodayRestaurant } from "./_today/restaurant";
 import { TodayWellness } from "./_today/wellness";
 
@@ -22,6 +23,8 @@ export default async function Today({ params }: { params: Promise<{ ws: string }
       return <TodayContractor ctx={ctx} />;
     case "wellness":
       return <TodayWellness ctx={ctx} />;
+    case "oil_gas":
+      return <TodayOil ctx={ctx} />;
     default:
       return <TodayGeneral ctx={ctx} />;
   }

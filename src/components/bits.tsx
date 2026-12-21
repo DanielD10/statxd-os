@@ -1,3 +1,4 @@
+import { WELL_STATUS } from "@/lib/oil";
 /** Small status words, worded for people rather than for the database. */
 
 export function ApptTag({ status }: { status: string }) {
@@ -49,6 +50,18 @@ export function PoTag({ status }: { status: string }) {
 export function RunTag({ status }: { status: string }) {
   if (status === "paid") return <span className="tag ok">paid</span>;
   if (status === "approved") return <span className="tag wait">approved, not paid</span>;
+  if (status === "void") return <span className="tag off">void</span>;
+  return <span className="tag">draft</span>;
+}
+
+export function WellTag({ status }: { status: string }) {
+  const cls = status === "producing" ? "ok" : status === "shut_in" || status === "temp_abandoned" ? "wait" : status === "plugged" ? "off" : "";
+  return <span className={`tag ${cls}`}>{WELL_STATUS[status]?.toLowerCase() ?? status}</span>;
+}
+
+export function TicketTag({ status }: { status: string }) {
+  if (status === "invoiced") return <span className="tag ok">invoiced</span>;
+  if (status === "signed") return <span className="tag wait">signed, not billed</span>;
   if (status === "void") return <span className="tag off">void</span>;
   return <span className="tag">draft</span>;
 }

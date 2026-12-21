@@ -11,7 +11,7 @@ const LEAD: Role[] = ["owner", "manager"];
 const BOOKS: Role[] = ["owner", "manager", "billing"];
 
 /** The rooms a business can have. */
-export type Cap = "schedule" | "jobs" | "orders" | "members" | "clinical";
+export type Cap = "schedule" | "jobs" | "orders" | "members" | "clinical" | "production" | "field";
 
 type Config = {
   label: string;
@@ -178,6 +178,26 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "team", label: "Team" },
     ],
   },
+  oil_gas: {
+    label: "Oil & gas",
+    people: "Customers",
+    person: "customer",
+    billing: "Invoices",
+    stock: "Supplies",
+    caps: ["production", "field"],
+    nav: [
+      { href: "", label: "Today" },
+      { href: "production", label: "Production" },
+      { href: "wells", label: "Wells" },
+      { href: "tickets", label: "Field tickets" },
+      { href: "equipment", label: "Equipment" },
+      { href: "people", label: "Customers" },
+      { href: "inventory", label: "Supplies" },
+      { href: "billing", label: "Invoices", roles: MONEY },
+      { href: "money", label: "Money", roles: BOOKS },
+      { href: "team", label: "Crew" },
+    ],
+  },
 };
 
 /** Does this kind of business have that room? */
@@ -209,4 +229,5 @@ export const DEMO_DOORS: { industry: Industry; name: string; place: string; show
   { industry: "restaurant", name: "Copper Kettle Coffee", place: "A coffee window with breakfast tacos", shows: "Orders moving from ticket to pickup, recipes that take milk and tortillas off the shelf as they sell." },
   { industry: "contractor", name: "Caliche Roofing & Remodel", place: "A roofing and remodel crew", shows: "Jobs from lead to punch list, estimates that turn into invoices, shingles issued to each job." },
   { industry: "wellness", name: "Ironwood Fitness & Massage", place: "A gym with trainers and massage rooms", shows: "Members checking in at the door, plans that renew, trainer and massage bookings." },
+  { industry: "oil_gas", name: "Escondido Draw Energy", place: "An Eagle Ford operator with its own service crew", shows: "Every well gauged every day, what changed overnight, and field tickets signed on location and billed." },
 ];

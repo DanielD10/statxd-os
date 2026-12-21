@@ -467,7 +467,7 @@ begin
        where a.staff_id = e.id and a.status = 'completed'
          and (a.starts_at at time zone w.timezone)::date between r.period_start and r.period_end;
       comm := round(amt * e.rate / 100, 2);
-      earn := earn || jsonb_build_object('label', 'Commission, ' || trim(to_char(e.rate, 'FM990.##')) || '% of ' || to_char(amt, 'FM$999,990.00'), 'kind', 'commission', 'hours', null, 'rate', null, 'amount', comm);
+      earn := earn || jsonb_build_object('label', 'Commission, ' || rtrim(rtrim(e.rate::text, '0'), '.') || '% of ' || to_char(amt, 'FM$999,990.00'), 'kind', 'commission', 'hours', null, 'rate', null, 'amount', comm);
       base_pay := comm;
       if e.kind = 'w2' and not e.exempt and comm < round((h.regular + h.overtime) * ty.min_wage, 2) then
         amt := round((h.regular + h.overtime) * ty.min_wage, 2) - comm;

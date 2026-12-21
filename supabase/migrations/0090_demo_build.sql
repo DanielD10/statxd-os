@@ -1,4 +1,4 @@
--- StatXD OS — build the four demo businesses. Last, so every module's
+-- StatXD OS — build the five demo businesses. Last, so every module's
 -- tables exist and each demo is seeded with all of them.
 
 select app.make_demo('clinic', 'Larkspur Family Medicine', 'larkspur-clinic', 'demo.clinic@example.com',
@@ -9,6 +9,8 @@ select app.make_demo('contractor', 'Caliche Roofing & Remodel', 'caliche-roofing
                      '[null,[480,1020],[480,1020],[480,1020],[480,1020],[480,1020],[480,780]]', '2105550182', '7400 Culebra Rd, Suite 4, San Antonio, TX 78251');
 select app.make_demo('wellness', 'Ironwood Fitness & Massage', 'ironwood-fitness', 'demo.wellness@example.com',
                      '[[480,840],[300,1260],[300,1260],[300,1260],[300,1260],[300,1260],[420,1080]]', '2105550152', '2600 N Loop 1604 W, Suite 120, San Antonio, TX 78248');
+select app.make_demo('oil_gas', 'Escondido Draw Energy', 'escondido-draw', 'demo.oilgas@example.com',
+                     '[[360,1080],[360,1080],[360,1080],[360,1080],[360,1080],[360,1080],[360,1080]]', '8305550175', '210 E Calvert Ave, Karnes City, TX 78118');
 
 select app.top_up_demos();
 

@@ -38,6 +38,7 @@ const ASK: Record<Industry, string> = {
   contractor: "Ask for a free estimate",
   home_services: "Ask for a service call",
   retail: "Visit the shop",
+  oil_gas: "Call for a rig or a truck",
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
