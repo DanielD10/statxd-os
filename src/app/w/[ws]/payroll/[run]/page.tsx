@@ -209,7 +209,7 @@ export default async function PayRun({ params }: { params: Promise<{ ws: string;
         )}
       </section>
 
-      <div className="cols even">
+      <div className="cols even" style={{ marginTop: 30 }}>
         <section className="section">
           <div className="section-head">
             <h2>Added to this run</h2>
