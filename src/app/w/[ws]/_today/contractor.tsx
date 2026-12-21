@@ -14,6 +14,17 @@ export const STAGES = [
   { key: "lost", label: "Lost" },
 ] as const;
 
+/** The same stages, in each trade's own words. */
+const STAGE_WORDS: Partial<Record<string, Record<string, string>>> = {
+  auto: { lead: "Waiting", estimating: "Quoting", scheduled: "Approved", in_progress: "In the bay", punch_list: "Ready for pickup", complete: "Picked up", lost: "Declined" },
+  home_services: { lead: "New calls", estimating: "Quoting", scheduled: "Scheduled", in_progress: "On site", punch_list: "Follow-up", complete: "Done", lost: "Lost" },
+};
+
+export function stagesFor(industry: string) {
+  const w = STAGE_WORDS[industry] ?? {};
+  return STAGES.map((s) => ({ key: s.key, label: w[s.key] ?? s.label }));
+}
+
 export async function TodayContractor({ ctx }: { ctx: Ctx }) {
   const { supabase, ws, base, today, words } = ctx;
   const job = words.job ?? { one: "job", many: "jobs" };
@@ -98,7 +109,7 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {STAGES.filter((s) => s.key !== "lost").map((s) => (
+                  {stagesFor(ws.industry).filter((s) => s.key !== "lost").map((s) => (
                     <tr key={s.key}>
                       <td>{s.label}</td>
                       <td className="num">{by(s.key).length}</td>

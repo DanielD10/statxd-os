@@ -23,6 +23,8 @@ const test = readFileSync(join(root, "tests/db.test.ts"), "utf8");
 const s0 = test.indexOf("const SUPABASE = `") + 18;
 await db.exec(test.slice(s0, test.indexOf("`;", s0)));
 for (const f of readdirSync(join(root, "supabase/migrations")).sort()) await db.exec(readFileSync(join(root, "supabase/migrations", f), "utf8"));
+// Extra local fixtures, if asked for: DEVSTACK_SQL=path/to/file.sql
+if (process.env.DEVSTACK_SQL) await db.exec(readFileSync(process.env.DEVSTACK_SQL, "utf8"));
 await db.query("insert into app.settings values ('demo_password_hash', extensions.crypt($1, extensions.gen_salt('bf'))), ('setup_code_hash', extensions.crypt($2, extensions.gen_salt('bf')))", [
   process.env.DEMO_PASSWORD ?? "demo-password-123",
   process.env.SETUP_CODE ?? "local-setup-code",

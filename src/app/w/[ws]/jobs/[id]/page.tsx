@@ -7,7 +7,7 @@ import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { fullName, money, phone, shortDate, units, when } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
-import { STAGES } from "../../_today/contractor";
+import { stagesFor } from "../../_today/contractor";
 
 export const metadata: Metadata = { title: "Job" };
 
@@ -29,6 +29,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
   const invoiced = (docs ?? []).filter((d) => d.kind !== "estimate" && d.status !== "void");
   const billed = invoiced.reduce((s, d) => s + Number(d.total), 0);
   const collected = invoiced.reduce((s, d) => s + Number(d.paid), 0);
+  const STAGES = stagesFor(ws.industry);
   const stageIdx = STAGES.findIndex((s) => s.key === job.stage);
   const next = STAGES[stageIdx + 1] && STAGES[stageIdx + 1].key !== "lost" ? STAGES[stageIdx + 1] : null;
   const onCrew = new Set(job.crew ?? []);
@@ -42,8 +43,9 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
           </Link>
           <h1>{job.title}</h1>
           <p className="lede">
-            #{job.number}. {job.contact ? <Link href={`${base}/people/${job.contact.id}`}>{fullName(job.contact)}</Link> : "No client yet"}
+            #{job.number}. {job.contact ? <Link href={`${base}/people/${job.contact.id}`}>{fullName(job.contact)}</Link> : `No ${ctx.words.person} yet`}
             {job.contact?.phone ? `, ${phone(job.contact.phone)}` : ""}
+            {job.asset ? `. ${job.asset}` : ""}
             {job.address ? `. ${job.address}` : ""}. <span className="tag">{STAGES[stageIdx]?.label}</span>
           </p>
         </div>
@@ -54,7 +56,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
             </ActionButton>
           ) : null}
           {job.stage !== "lost" && job.stage !== "complete" ? (
-            <ActionButton action={moveJob.bind(null, slug, id, "lost")} className="btn ghost" confirm="Mark this job as lost?">
+            <ActionButton action={moveJob.bind(null, slug, id, "lost")} className="btn ghost" confirm={`Mark this ${ctx.words.job?.one ?? "job"} as lost?`}>
               Lost it
             </ActionButton>
           ) : null}
@@ -68,11 +70,11 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
 
       <dl className="figures">
         <div>
-          <dt>Job value</dt>
+          <dt>Value</dt>
           <dd>{money(job.value)}</dd>
         </div>
         <div>
-          <dt>Materials sent</dt>
+          <dt>{ctx.words.stock} used</dt>
           <dd>{money(materialCost)}</dd>
         </div>
         <div>

@@ -7,7 +7,7 @@ import { ActionForm, Submit } from "@/components/forms";
 import { fullName, moneyRound, shortDate } from "@/lib/format";
 import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
-import { STAGES } from "../_today/contractor";
+import { stagesFor } from "../_today/contractor";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -33,7 +33,7 @@ export default async function Jobs({ params, searchParams }: { params: Promise<{
   ]);
   const all = jobs ?? [];
   const showDone = sp.done === "1";
-  const cols = STAGES.filter((s) => (showDone ? true : s.key !== "complete" && s.key !== "lost"));
+  const cols = stagesFor(ws.industry).filter((s) => (showDone ? true : s.key !== "complete" && s.key !== "lost"));
 
   return (
     <>
