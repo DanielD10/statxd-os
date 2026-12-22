@@ -52,7 +52,15 @@ export async function connectPhoneLine(slug: string): Promise<Result> {
     async ({ supabase, ws }) => {
       const key = must(await supabase.rpc("inbound_setup", { p_ws: ws.id }));
       const site = process.env.NEXT_PUBLIC_SITE_URL || "";
-      return { ok: "Paste this into your Twilio number's incoming message webhook. It's shown once; connecting again makes a new one.", link: `${site}/api/inbound/sms?ws=${ws.slug}&key=${key}`, at: Date.now() };
+      return {
+        ok: "Paste these into your Twilio number's settings, each in the box with the same name. They're shown once; connecting again makes new ones.",
+        links: [
+          { label: "A message comes in", url: `${site}/api/inbound/sms?ws=${ws.slug}&key=${key}` },
+          { label: "A call comes in", url: `${site}/api/voice/incoming?ws=${ws.slug}&key=${key}` },
+          { label: "Call status changes", url: `${site}/api/voice/status?ws=${ws.slug}&key=${key}` },
+        ],
+        at: Date.now(),
+      };
     },
     ["owner"],
   );

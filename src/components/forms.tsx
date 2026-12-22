@@ -81,7 +81,7 @@ function Status({ result }: { result: Result }) {
     if (!result || result.at === last.current) return;
     last.current = result.at;
     setShown(result);
-    if (result.ok && !result.link) {
+    if (result.ok && !result.link && !result.links?.length) {
       const t = setTimeout(() => setShown(null), 6000);
       return () => clearTimeout(t);
     }
@@ -93,6 +93,12 @@ function Status({ result }: { result: Result }) {
         {shown.error ?? shown.ok}
       </p>
       {shown.link ? <CopyLink url={shown.link} /> : null}
+      {shown.links?.map((l) => (
+        <div key={l.url} className="copy-labeled">
+          <span className="small quiet">{l.label}</span>
+          <CopyLink url={l.url} label={l.label} />
+        </div>
+      ))}
     </>
   );
 }

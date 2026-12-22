@@ -72,6 +72,9 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
           <Link href={`${base}/inbox?team=1`} className={`btn small ${team ? "" : "ghost"}`} aria-current={team ? "page" : undefined}>
             Team board
           </Link>
+          <Link href={`${base}/inbox/calls`} className="btn small ghost">
+            Calls
+          </Link>
         </nav>
       </div>
 

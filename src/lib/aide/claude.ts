@@ -14,21 +14,21 @@ export type Tool = { name: string; description: string; input_schema: { type: "o
 
 export type Reply = { content: Block[]; stop_reason: string };
 
-export type Call = (req: { system: string; messages: Turn[]; tools?: Tool[]; max_tokens?: number }) => Promise<Reply>;
+export type Call = (req: { system: string; messages: Turn[]; tools?: Tool[]; max_tokens?: number; model?: string; timeout?: number }) => Promise<Reply>;
 
 export const aideReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 export const MODEL = () => process.env.AIDE_MODEL || "claude-sonnet-5-5";
 
 export function claude(fetcher: typeof fetch = fetch): Call {
-  return async ({ system, messages, tools, max_tokens = 1200 }) => {
+  return async ({ system, messages, tools, max_tokens = 1200, model, timeout = 60_000 }) => {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key) throw new Error("AIDE isn't switched on: ANTHROPIC_API_KEY isn't set on the server.");
     const res = await fetcher(`${process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com"}/v1/messages`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL(), max_tokens, system, messages, ...(tools?.length ? { tools } : {}) }),
-      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: model ?? MODEL(), max_tokens, system, messages, ...(tools?.length ? { tools } : {}) }),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!res.ok) {
       const why = res.status === 429 || res.status === 529 ? "AIDE is busy right now. Try again in a minute." : res.status === 401 ? "AIDE's key was refused. Check ANTHROPIC_API_KEY." : `AIDE couldn't answer (${res.status}).`;

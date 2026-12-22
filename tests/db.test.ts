@@ -1404,6 +1404,87 @@ describe("the books", () => {
   });
 });
 
+describe("the phone receptionist", () => {
+  const sid = () => `CA${[...Array(32)].map(() => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("")}`;
+  let key: string;
+
+  it("answers only with the phone line's key, or for an owner trying a practice call", async () => {
+    const { user, ws } = demo.wellness;
+    key = (await as(user, () => one("select public.inbound_setup($1) k", [ws]))).k as string;
+    await as(user, () => q("insert into public.voice_settings (workspace_id, answering, number, transfer_to, facts) values ($1, true, '+12105550152', '2105550100', 'Free parking out back.')", [ws]));
+    await expect(as(null, () => q("select public.voice_start('ironwood-fitness', 'wrong', $1, '+12105550111')", [sid()]))).rejects.toThrow(/Not allowed/);
+    await expect(as(null, () => q("select public.voice_start('ironwood-fitness', null, $1, '')", [sid()]))).rejects.toThrow(/Not allowed/);
+    const known = await one("select id, phone, first_name from public.contacts where workspace_id = $1 and phone is not null order by created_at limit 1", [ws]);
+    const c = (await as(null, () => one("select public.voice_start('ironwood-fitness', $1, $2, $3) c", [key, sid(), `+1${known.phone}`]))).c as {
+      call: string;
+      answering: boolean;
+      ai_ok: boolean;
+      transfer_to: string;
+      caller: { name: string } | null;
+      business: { services: unknown[]; facts: string };
+    };
+    expect(c).toMatchObject({ answering: true, ai_ok: true, transfer_to: "2105550100" });
+    expect(c.caller?.name).toMatch(new RegExp(`^${known.first_name}`));
+    expect(c.business.facts).toBe("Free parking out back.");
+    expect(c.business.services.length).toBeGreaterThan(0);
+    const practice = (await as(user, () => one("select public.voice_start('ironwood-fitness', null, $1, '') c", [sid()]))).c as { call: string };
+    expect(await one("select practice from public.calls where id = $1", [practice.call])).toEqual({ practice: true });
+    // Nobody reads another business's calls, or writes them directly.
+    await expect(as(demo.clinic.user, () => q("select * from public.calls where workspace_id = $1", [ws]))).resolves.toEqual([]);
+    await expect(as(user, () => q("delete from public.calls"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("books a new caller into an open time, texts them, and logs what happened", async () => {
+    const { ws } = demo.wellness;
+    const s = sid();
+    const c = (await as(null, () => one("select public.voice_start('ironwood-fitness', $1, $2, '+12105550877') c", [key, s]))).c as { call: string; caller: unknown; business: { services: { id: string }[] } };
+    expect(c.caller).toBeNull();
+    await as(null, () => q("select public.voice_note('ironwood-fitness', $1, $2, 'caller', 'I want a massage tomorrow')", [key, c.call]));
+    const svc = (await one("select id from public.services where workspace_id = $1 and active order by price desc limit 1", [ws])).id;
+    let open: { at: string }[] = [];
+    for (let d = 1; d < 8 && !open.length; d++) {
+      const day = new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
+      open = (await as(null, () => one("select public.voice_openings('ironwood-fitness', $1, $2, $3, $4::date) o", [key, c.call, svc, day]))).o as { at: string }[];
+    }
+    expect(open.length).toBeGreaterThan(0);
+    await expect(as(null, () => q("select public.voice_book('ironwood-fitness', $1, $2, $3::jsonb)", [key, c.call, JSON.stringify({ service_id: svc, starts_at: open[0].at })]))).rejects.toThrow(/name first/);
+    const booked = (await as(null, () => one("select public.voice_book('ironwood-fitness', $1, $2, $3::jsonb) b", [key, c.call, JSON.stringify({ service_id: svc, starts_at: open[0].at, first_name: "Rosa", last_name: "Delgado" })]))).b as { starts: string };
+    expect(booked.starts).toMatch(/at \d{1,2}:\d{2} (AM|PM)$/);
+    const appt = await one("select a.source, a.status, c.first_name, c.phone from public.appointments a join public.contacts c on c.id = a.contact_id join public.calls k on k.appointment_id = a.id where k.id = $1", [c.call]);
+    expect(appt).toEqual({ source: "aide", status: "booked", first_name: "Rosa", phone: "2105550877" });
+    expect((await one("select count(*)::int n from public.outbox o join public.calls k on k.appointment_id = o.appointment_id where k.id = $1 and o.kind = 'confirm'", [c.call])).n).toBe(1);
+    // The same slot again is gone.
+    await expect(as(null, () => q("select public.voice_book('ironwood-fitness', $1, $2, $3::jsonb)", [key, c.call, JSON.stringify({ service_id: svc, starts_at: open[0].at, first_name: "Ann" })]))).rejects.toThrow(/isn't open anymore/);
+    await as(null, () => q("select public.voice_end('ironwood-fitness', $1, $2, 95, 'Rosa booked a massage.')", [key, s]));
+    expect(await one("select status, outcome, seconds, summary from public.calls where id = $1", [c.call])).toEqual({ status: "done", outcome: "booked", seconds: 95, summary: "Rosa booked a massage." });
+  });
+
+  it("cancels only the caller's own appointments, and takes messages for the inbox", async () => {
+    const { ws } = demo.wellness;
+    const mine = await one("select a.id, c.phone from public.appointments a join public.contacts c on c.id = a.contact_id where a.workspace_id = $1 and a.status = 'booked' and a.starts_at > now() and c.phone is not null order by a.starts_at limit 1", [ws]);
+    const other = await one("select a.id from public.appointments a join public.contacts c on c.id = a.contact_id where a.workspace_id = $1 and a.status = 'booked' and a.starts_at > now() and c.phone <> $2 order by a.starts_at limit 1", [ws, mine.phone]);
+    const ph = mine.phone as string;
+    const c = (await as(null, () => one("select public.voice_start('ironwood-fitness', $1, $2, $3) c", [key, sid(), `(${ph.slice(0, 3)}) ${ph.slice(3, 6)}-${ph.slice(6)}`]))).c as { call: string };
+    await expect(as(null, () => q("select public.voice_cancel('ironwood-fitness', $1, $2, $3)", [key, c.call, other.id]))).rejects.toThrow(/isn't one of the caller's/);
+    await as(null, () => q("select public.voice_cancel('ironwood-fitness', $1, $2, $3)", [key, c.call, mine.id]));
+    expect(await one("select status from public.appointments where id = $1", [mine.id])).toEqual({ status: "cancelled" });
+    const m = (await as(null, () => one("select public.voice_message('ironwood-fitness', $1, $2, 'Please call me about my membership', '') m", [key, c.call]))).m;
+    expect(await one("select channel, direction, body from public.messages where id = $1", [m])).toEqual({ channel: "phone", direction: "in", body: "Phone message: Please call me about my membership" });
+    // An unknown caller's message makes them a contact by their number.
+    const u = (await as(null, () => one("select public.voice_start('ironwood-fitness', $1, $2, '+12105550878') c", [key, sid()]))).c as { call: string };
+    await as(null, () => q("select public.voice_message('ironwood-fitness', $1, $2, 'Do you have a pool?', 'Lee Park')", [key, u.call]));
+    expect(await one("select c.first_name, c.last_name, c.phone from public.calls k join public.contacts c on c.id = k.contact_id where k.id = $1", [u.call])).toEqual({ first_name: "Lee", last_name: "Park", phone: "2105550878" });
+  });
+
+  it("keeps AI off a clinic's patient calls until both agreements are signed", async () => {
+    const owner = (await one("select app.create_auth_user('voice@clinic.example.com', 'voice-pass-123', 'Owner') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry, phi_enabled) values ('Voice Clinic', 'voice-clinic', 'clinic', true) returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Owner')", [ws, owner]);
+    const c = (await as(owner, () => one("select public.voice_start('voice-clinic', null, $1, '') c", [sid()]))).c as { ai_ok: boolean };
+    expect(c.ai_ok).toBe(false);
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

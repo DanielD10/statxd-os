@@ -3,7 +3,7 @@
  * errors arrive in the database's words; the common ones are rewritten
  * into something a person at the front desk can act on.
  */
-export type Result = { ok?: string; error?: string; at: number; go?: string; link?: string } | null;
+export type Result = { ok?: string; error?: string; at: number; go?: string; link?: string; links?: { label: string; url: string }[] } | null;
 
 export const done = (ok: string, go?: string): Result => ({ ok, go, at: Date.now() });
 export const shareable = (ok: string, link: string): Result => ({ ok, link, at: Date.now() });

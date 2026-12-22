@@ -538,6 +538,74 @@ export type Database = {
           { foreignKeyName: "books_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      calls: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          call_sid: string;
+          practice: boolean;
+          from_number: string;
+          contact_id: string | null;
+          lang: string;
+          status: string;
+          outcome: string | null;
+          appointment_id: string | null;
+          message_id: string | null;
+          transcript: Json;
+          turns: number;
+          silences: number;
+          summary: string;
+          seconds: number | null;
+          started_at: string;
+          ended_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          call_sid: string;
+          practice?: boolean;
+          from_number?: string;
+          contact_id?: string | null;
+          lang?: string;
+          status?: string;
+          outcome?: string | null;
+          appointment_id?: string | null;
+          message_id?: string | null;
+          transcript?: Json;
+          turns?: number;
+          silences?: number;
+          summary?: string;
+          seconds?: number | null;
+          started_at?: string;
+          ended_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          call_sid?: string;
+          practice?: boolean;
+          from_number?: string;
+          contact_id?: string | null;
+          lang?: string;
+          status?: string;
+          outcome?: string | null;
+          appointment_id?: string | null;
+          message_id?: string | null;
+          transcript?: Json;
+          turns?: number;
+          silences?: number;
+          summary?: string;
+          seconds?: number | null;
+          started_at?: string;
+          ended_at?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "calls_appointment_id_fkey"; columns: ["appointment_id"]; isOneToOne: false; referencedRelation: "appointments"; referencedColumns: ["id"] },
+          { foreignKeyName: "calls_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "calls_message_id_fkey"; columns: ["message_id"]; isOneToOne: false; referencedRelation: "messages"; referencedColumns: ["id"] },
+          { foreignKeyName: "calls_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       check_ins: {
         Row: {
           id: string;
@@ -3921,6 +3989,47 @@ export type Database = {
           { foreignKeyName: "vitals_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      voice_settings: {
+        Row: {
+          workspace_id: string;
+          answering: boolean;
+          number: string | null;
+          greeting: string;
+          transfer_to: string | null;
+          after_hours: string;
+          can_book: boolean;
+          can_cancel: boolean;
+          facts: string;
+          updated_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          answering?: boolean;
+          number?: string | null;
+          greeting?: string;
+          transfer_to?: string | null;
+          after_hours?: string;
+          can_book?: boolean;
+          can_cancel?: boolean;
+          facts?: string;
+          updated_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          answering?: boolean;
+          number?: string | null;
+          greeting?: string;
+          transfer_to?: string | null;
+          after_hours?: string;
+          can_book?: boolean;
+          can_cancel?: boolean;
+          facts?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "voice_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       waitlist: {
         Row: {
           id: string;
@@ -4242,6 +4351,15 @@ export type Database = {
       stripe_event: { Args: { p_body: string; p_signature: string }; Returns: string };
       stripe_ready: { Args: never; Returns: boolean };
       ticket_action: { Args: { p_ticket: string; p_kind: string; p_data?: Json }; Returns: string };
+      voice_book: { Args: { p_slug: string; p_key: string; p_call: string; p_data: Json }; Returns: Json };
+      voice_cancel: { Args: { p_slug: string; p_key: string; p_call: string; p_appointment: string }; Returns: Json };
+      voice_context: { Args: { p_slug: string; p_key: string; p_call: string }; Returns: Json };
+      voice_end: { Args: { p_slug: string; p_key: string; p_sid: string; p_seconds: number; p_summary?: string }; Returns: string };
+      voice_message: { Args: { p_slug: string; p_key: string; p_call: string; p_text: string; p_name?: string }; Returns: string };
+      voice_note: { Args: { p_slug: string; p_key: string; p_call: string; p_who: string; p_text: string; p_lang?: string }; Returns: undefined };
+      voice_openings: { Args: { p_slug: string; p_key: string; p_call: string; p_service: string; p_day: string }; Returns: Json };
+      voice_start: { Args: { p_slug: string; p_key: string; p_sid: string; p_from: string }; Returns: Json };
+      voice_transfer: { Args: { p_slug: string; p_key: string; p_call: string }; Returns: undefined };
     };
     Enums: {
       industry: "clinic" | "restaurant" | "contractor" | "wellness" | "salon" | "auto" | "home_services" | "retail" | "oil_gas";

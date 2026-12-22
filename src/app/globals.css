@@ -3707,3 +3707,98 @@ fieldset[disabled] .import-drop {
 .books-setup {
   max-width: 640px;
 }
+
+/* ─────────────── calls ─────────────── */
+
+.copy-labeled {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.calls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.calls > li {
+  border-bottom: 1px solid var(--rule-2);
+  padding: 10px 0;
+}
+
+.calls summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.calls summary::-webkit-details-marker {
+  display: none;
+}
+
+.call-who {
+  font-weight: 560;
+}
+
+.call-who .tag {
+  margin-left: 8px;
+}
+
+.call-when {
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.call-summary {
+  margin: 8px 0 4px;
+  font-size: 14.5px;
+}
+
+.call-first {
+  margin: 4px 0 0;
+}
+
+.call-lines {
+  list-style: none;
+  margin: 10px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-width: 720px;
+}
+
+.call-lines li {
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--sheet);
+  border: 1px solid var(--rule-2);
+}
+
+.call-lines li.caller {
+  background: var(--blue-wash);
+  border-color: #d9e1fb;
+  margin-left: 48px;
+}
+
+.call-lines li.aide {
+  margin-right: 48px;
+}
+
+.call-lines .who {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.practice-call {
+  display: grid;
+  gap: 10px;
+}
