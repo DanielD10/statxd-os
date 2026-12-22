@@ -144,6 +144,8 @@ declare w public.workspaces; c public.contacts; t public.auto_texts; stamp text;
 begin
   -- Demos are built quietly; their texts are planned once at the end (seed_texts).
   if current_setting('app.seeding', true) = 'on' and current_setting('app.plan_texts', true) is distinct from 'on' then return null; end if;
+  -- Bookings brought over from an old system were already confirmed there.
+  if current_setting('app.importing', true) = 'on' then return null; end if;
   if tg_op = 'UPDATE' and new.starts_at = old.starts_at and new.status = old.status then return null; end if;
   select * into w from public.workspaces where id = new.workspace_id;
   t := app.texts_for(w.id);

@@ -1132,6 +1132,107 @@ describe("automatic texts", () => {
   });
 });
 
+describe("bringing data in", () => {
+  const chunk = (user: string, ws: string, entity: string, rows: object[], batch: string | null = null) =>
+    as(user, () => one("select public.import_chunk($1, $2, $3::jsonb, $4, 'old-system.csv', 'Square', 0) r", [ws, entity, JSON.stringify(rows), batch])).then((x) => x.r as { batch: string; imported: number; skipped: number; errors: { row: number; message: string; skip?: boolean; warn?: boolean }[] });
+
+  it("brings people in, leaves duplicates alone, and notes values it left off", async () => {
+    const { user, ws } = demo.wellness;
+    const before = (await one("select count(*)::int n from public.contacts where workspace_id = $1", [ws])).n as number;
+    const taken = (await one("select phone from public.contacts where workspace_id = $1 and phone is not null limit 1", [ws])).phone;
+    const r = await chunk(user, ws, "people", [
+      { _row: "1", first_name: "Imani", last_name: "Okafor", phone: "2105550901", email: "imani@example.com", dob: "1990-07-04", address: "9 Oak St, San Antonio, TX 78209", lang: "es", tags: "vip, mornings" },
+      { _row: "2", first_name: "Dup", last_name: "Person", phone: taken },
+      { _row: "3", first_name: "Bad", last_name: "Phone", phone: "555", email: "nope" },
+      { _row: "4", last_name: "Nameless" },
+    ]);
+    expect(r.imported).toBe(2);
+    expect(r.skipped).toBe(2);
+    expect(r.errors.map((e) => [e.row, !!e.skip, !!e.warn])).toEqual([
+      [2, true, false],
+      [3, false, true],
+      [3, false, true],
+      [4, false, false],
+    ]);
+    const imani = await one("select lang, tags, dob::text, address from public.contacts where workspace_id = $1 and phone = '2105550901'", [ws]);
+    expect(imani).toEqual({ lang: "es", tags: ["vip", "mornings"], dob: "1990-07-04", address: "9 Oak St, San Antonio, TX 78209" });
+    expect((await one("select count(*)::int n from public.contacts where workspace_id = $1", [ws])).n).toBe(before + 2);
+    // Every row it made is in the audit log, under the person who imported.
+    expect((await one("select count(*)::int n from public.audit_log where workspace_id = $1 and table_name = 'contacts' and action = 'insert' and user_id = $2", [ws, user])).n).toBeGreaterThanOrEqual(2);
+  });
+
+  it("turns balances into open bills that collections can work, finding or making the person", async () => {
+    const { user, ws } = demo.contractor;
+    const known = await one("select id, first_name, last_name from public.contacts where workspace_id = $1 order by created_at limit 1", [ws]);
+    const r = await chunk(user, ws, "balances", [
+      { _row: "5", first_name: known.first_name, last_name: known.last_name, amount: "185.5", issued_on: "2026-10-01", due_on: "2026-10-31", number_ref: "1042" },
+      { _row: "6", first_name: "Brand", last_name: "New", phone: "2105550902", amount: "60" },
+      { _row: "7", first_name: "No", last_name: "Money", amount: "0" },
+    ]);
+    expect(r.imported).toBe(2);
+    expect(r.errors).toEqual([{ row: 7, message: "The amount owed needs to be more than zero" }]);
+    const bill = await one("select status, total::float, due_on::text, notes from public.invoices where contact_id = $1 and notes like 'Brought over%'", [known.id]);
+    expect(bill).toEqual({ status: "open", total: 185.5, due_on: "2026-10-31", notes: "Brought over from Square (their #1042)" });
+    const late = await as(user, () => one("select public.collections($1) c", [ws]));
+    const rows = (late.c as { rows: { id: string; balance: number }[] }).rows;
+    expect(rows.find((x) => x.id === known.id)?.balance).toBeGreaterThanOrEqual(185.5);
+    // The new person exists now, and undoing the import takes them and their bill away.
+    expect(await one("select count(*)::int n from public.contacts where workspace_id = $1 and phone = '2105550902'", [ws])).toEqual({ n: 1 });
+    const undo = await as(user, () => one("select public.import_undo($1) u", [r.batch]));
+    expect(undo.u).toEqual({ removed: 3, kept: 0 });
+    expect(await one("select count(*)::int n from public.contacts where workspace_id = $1 and phone = '2105550902'", [ws])).toEqual({ n: 0 });
+    expect(await one("select count(*)::int n from public.invoices where contact_id = $1 and notes like 'Brought over%'", [known.id])).toEqual({ n: 0 });
+    await expect(as(user, () => q("select public.import_undo($1)", [r.batch]))).rejects.toThrow(/already undone/);
+  });
+
+  it("brings bookings in quietly: no texts, past ones finished, overlaps refused", async () => {
+    const { user, ws } = demo.wellness;
+    const staff = await one("select name from public.staff where workspace_id = $1 and bookable and active order by created_at limit 1", [ws]);
+    const r = await chunk(user, ws, "appointments", [
+      { _row: "1", first_name: "Imani", last_name: "Okafor", phone: "2105550901", date: "2027-02-10", time: "10:00", minutes: "60", staff: staff.name, service: "Something new" },
+      { _row: "2", first_name: "Imani", last_name: "Okafor", phone: "2105550901", date: "2027-02-10", time: "10:30", minutes: "30", staff: staff.name },
+      { _row: "3", first_name: "Imani", last_name: "Okafor", phone: "2105550901", date: "2025-05-01", time: "09:00", status: "Checked out", staff: staff.name },
+      { _row: "4", first_name: "Imani", last_name: "Okafor", phone: "2105550901", date: "2027-02-11", time: "09:00", status: "Cancelled", staff: staff.name },
+    ]);
+    expect(r.imported).toBe(3);
+    expect(r.errors).toEqual([{ row: 2, message: "It overlaps another booking for the same person on your team" }]);
+    const made = await q("select a.status, a.title from public.appointments a join public.import_rows x on x.row_id = a.id where x.batch_id = $1 order by a.starts_at", [r.batch]);
+    expect(made.map((a) => a.status)).toEqual(["completed", "booked", "cancelled"]);
+    expect(made[1].title).toBe("Something new");
+    expect(await one("select count(*)::int n from public.outbox o join public.import_rows x on x.row_id = o.appointment_id where x.batch_id = $1", [r.batch])).toEqual({ n: 0 });
+  });
+
+  it("brings stock and team in once, and keeps it to owners and managers of that business", async () => {
+    const { user, ws } = demo.contractor;
+    const r = await chunk(user, ws, "items", [{ name: "Test flange 4in", sku: "TF-4", cost: "3.25", price: "7.5", on_hand: "12", reorder_point: "4" }]);
+    expect(r.imported).toBe(1);
+    expect(await one("select sellable, on_hand::float from public.items where workspace_id = $1 and sku = 'TF-4'", [ws])).toEqual({ sellable: true, on_hand: 12 });
+    const again = await chunk(user, ws, "items", [{ name: "test flange 4in" }]);
+    expect(again.imported).toBe(0);
+    const t = await chunk(user, ws, "staff", [{ name: "Rey Import", title: "Apprentice", phone: "(210) 555-0903", bookable: "no" }]);
+    expect(t.imported).toBe(1);
+    expect(await one("select bookable, phone from public.staff where workspace_id = $1 and name = 'Rey Import'", [ws])).toEqual({ bookable: false, phone: "2105550903" });
+    // Someone else's business, and a role that can't.
+    await expect(chunk(demo.clinic.user, ws, "people", [{ first_name: "X" }])).rejects.toThrow(/owner or manager/);
+    const crew = (await one("insert into auth.users (id, email) values (gen_random_uuid(), 'crew-import@example.com') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'staff', 'Crew')", [ws, crew]);
+    await expect(chunk(crew, ws, "people", [{ first_name: "X" }])).rejects.toThrow(/owner or manager/);
+    await expect(as(crew, () => q("select * from public.import_batches"))).resolves.toEqual([]);
+    await expect(as(user, () => q("insert into public.import_rows (batch_id, table_name, row_id) values ($1, 'contacts', gen_random_uuid())", [t.batch]))).rejects.toThrow(/permission denied/);
+    await expect(as(user, () => q("select app.import_person($1, '{}'::jsonb, true, $2)", [ws, t.batch]))).rejects.toThrow(/permission denied/);
+  });
+
+  it("keeps what's been used since when an import is undone", async () => {
+    const { user, ws } = demo.contractor;
+    const r = await chunk(user, ws, "people", [{ first_name: "Kept", last_name: "Around", phone: "2105550904" }, { first_name: "Gone", last_name: "Soon", phone: "2105550905" }]);
+    const kept = (await one("select id from public.contacts where workspace_id = $1 and phone = '2105550904'", [ws])).id;
+    await q("insert into public.messages (workspace_id, contact_id, direction, body) values ($1, $2, 'in', 'hi')", [ws, kept]);
+    const undo = await as(user, () => one("select public.import_undo($1) u", [r.batch]));
+    expect(undo.u).toEqual({ removed: 1, kept: 1 });
+    expect(await one("select status from public.import_batches where id = $1", [r.batch])).toEqual({ status: "undone" });
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

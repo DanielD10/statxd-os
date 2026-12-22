@@ -1317,6 +1317,73 @@ export type Database = {
           { foreignKeyName: "immunizations_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      import_batches: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          entity: string;
+          file_name: string;
+          source: string;
+          rows_seen: number;
+          imported: number;
+          skipped: number;
+          errors: Json;
+          status: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          entity: string;
+          file_name?: string;
+          source?: string;
+          rows_seen?: number;
+          imported?: number;
+          skipped?: number;
+          errors?: Json;
+          status?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          entity?: string;
+          file_name?: string;
+          source?: string;
+          rows_seen?: number;
+          imported?: number;
+          skipped?: number;
+          errors?: Json;
+          status?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "import_batches_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      import_rows: {
+        Row: {
+          batch_id: string;
+          table_name: string;
+          row_id: string;
+        };
+        Insert: {
+          batch_id: string;
+          table_name: string;
+          row_id: string;
+        };
+        Update: {
+          batch_id?: string;
+          table_name?: string;
+          row_id?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "import_rows_batch_id_fkey"; columns: ["batch_id"]; isOneToOne: false; referencedRelation: "import_batches"; referencedColumns: ["id"] },
+        ];
+      };
       insurance_policies: {
         Row: {
           id: string;
@@ -3552,6 +3619,8 @@ export type Database = {
       field_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       free_times: { Args: { p_ws: string; p_service: string; p_day: string }; Returns: Json };
       get_chart: { Args: { p_contact: string }; Returns: Json };
+      import_chunk: { Args: { p_ws: string; p_entity: string; p_rows: Json; p_batch?: string; p_file?: string; p_source?: string; p_offset?: number }; Returns: Json };
+      import_undo: { Args: { p_batch: string }; Returns: Json };
       inbound_connected: { Args: { p_ws: string }; Returns: boolean };
       inbound_message: { Args: { p_slug: string; p_key: string; p_channel: string; p_from: string; p_body: string }; Returns: string };
       inbound_setup: { Args: { p_ws: string }; Returns: string };

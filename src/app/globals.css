@@ -3294,3 +3294,106 @@ a.ticket:hover {
   background: var(--ok);
   border-radius: 999px;
 }
+
+/* ─────────────── bringing data in ─────────────── */
+
+.import-drop {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 22px 20px;
+  background: var(--sheet);
+  border: 1.5px dashed var(--field);
+  border-radius: var(--radius);
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.import-drop strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.import-drop:hover,
+.import-drop.on {
+  border-color: var(--blue);
+  background: var(--blue-wash);
+}
+
+.import-drop:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+fieldset[disabled] .import-drop {
+  cursor: default;
+}
+
+.import-map td:first-child {
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.import-map tr.off td:first-child,
+.import-map tr.off .import-sample {
+  color: var(--ink-3);
+}
+
+.import-sample {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.import-map select {
+  min-width: 180px;
+}
+
+.import-counts {
+  margin: 0;
+}
+
+.import-counts dd.bad,
+.import-problems li.bad {
+  color: var(--danger);
+}
+
+.import-preview caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.import-problems summary {
+  cursor: pointer;
+  font-weight: 560;
+  font-size: 14px;
+}
+
+.import-problems ul {
+  margin: 10px 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.import-meter {
+  max-width: 420px;
+}
+
+.import-done {
+  border-top: 2px solid var(--ink);
+  padding-top: 16px;
+}
+
+.import-done h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.import + .section {
+  margin-top: 44px;
+}

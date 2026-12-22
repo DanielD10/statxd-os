@@ -69,7 +69,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const { stripe: stripeSaid } = await searchParams;
   const ctx = await loadWorkspace(slug);
   requireRole(ctx, LEADS);
-  const { supabase, ws, role, user } = ctx;
+  const { supabase, ws, role, user, words } = ctx;
   const owner = role === "owner";
 
   const [{ data: members }, { data: invites }, { data: audit }] = await Promise.all([
@@ -94,6 +94,18 @@ export default async function Settings({ params, searchParams }: { params: Promi
 
       <div className="cols even">
         <div>
+          <section className="section">
+            <div className="section-head">
+              <h2>Bring your data over</h2>
+            </div>
+            <p className="small quiet" style={{ marginTop: 0 }}>
+              {words.people}, what they owe, bookings, {words.stock.toLowerCase()} and your team, from a spreadsheet or an export from QuickBooks, Jobber, Tebra, Square or Mindbody.
+            </p>
+            <Link className="btn ghost" href={`/w/${slug}/settings/import`}>
+              Bring data in
+            </Link>
+          </section>
+
           <section className="section">
             <div className="section-head">
               <h2>The business</h2>
