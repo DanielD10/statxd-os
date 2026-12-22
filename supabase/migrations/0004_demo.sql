@@ -619,6 +619,8 @@ declare
   f integer; l integer; total integer;
 begin
   perform set_config('app.seeding', 'on', true);
+  -- The books are posted once at the end, not row by row.
+  perform set_config('app.books_quiet', 'on', true);
   perform setseed(0.27);
   select * into w from public.workspaces where id = ws;
   -- A practice or a gym knows a few hundred people; a coffee window or a roofer, a few dozen.
@@ -673,6 +675,7 @@ begin
   perform app.seed_snippets(ws);
   perform app.seed_collections(ws);
   perform app.seed_texts(ws);
+  perform app.seed_books(ws);
 end $$;
 
 create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)

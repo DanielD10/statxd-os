@@ -248,6 +248,156 @@ export type Database = {
           { foreignKeyName: "auto_texts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      bank_lines: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          account_id: string;
+          posted_on: string;
+          description: string;
+          amount: number;
+          ref: string;
+          hash: string;
+          status: string;
+          entry_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          account_id: string;
+          posted_on: string;
+          description: string;
+          amount: number;
+          ref?: string;
+          hash: string;
+          status?: string;
+          entry_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          account_id?: string;
+          posted_on?: string;
+          description?: string;
+          amount?: number;
+          ref?: string;
+          hash?: string;
+          status?: string;
+          entry_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "bank_lines_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "bank_lines_entry_id_fkey"; columns: ["entry_id"]; isOneToOne: false; referencedRelation: "journal_entries"; referencedColumns: ["id"] },
+          { foreignKeyName: "bank_lines_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      bank_rules: {
+        Row: {
+          workspace_id: string;
+          match: string;
+          account_id: string;
+          payee: string;
+          used: number;
+          updated_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          match: string;
+          account_id: string;
+          payee?: string;
+          used?: number;
+          updated_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          match?: string;
+          account_id?: string;
+          payee?: string;
+          used?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "bank_rules_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "bank_rules_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      bill_lines: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          bill_id: string;
+          account_id: string;
+          description: string;
+          amount: number;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          bill_id: string;
+          account_id: string;
+          description?: string;
+          amount: number;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          bill_id?: string;
+          account_id?: string;
+          description?: string;
+          amount?: number;
+        };
+        Relationships: [
+          { foreignKeyName: "bill_lines_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "bill_lines_bill_id_fkey"; columns: ["bill_id"]; isOneToOne: false; referencedRelation: "bills"; referencedColumns: ["id"] },
+          { foreignKeyName: "bill_lines_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      bill_payments: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          bill_id: string;
+          paid_on: string;
+          amount: number;
+          paid_from: string;
+          method: string;
+          ref: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          bill_id: string;
+          paid_on: string;
+          amount: number;
+          paid_from: string;
+          method?: string;
+          ref?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          bill_id?: string;
+          paid_on?: string;
+          amount?: number;
+          paid_from?: string;
+          method?: string;
+          ref?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "bill_payments_bill_id_fkey"; columns: ["bill_id"]; isOneToOne: false; referencedRelation: "bills"; referencedColumns: ["id"] },
+          { foreignKeyName: "bill_payments_paid_from_fkey"; columns: ["paid_from"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "bill_payments_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       billing_profiles: {
         Row: {
           workspace_id: string;
@@ -302,6 +452,90 @@ export type Database = {
         };
         Relationships: [
           { foreignKeyName: "billing_profiles_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      bills: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          number: number | null;
+          supplier_id: string | null;
+          vendor: string;
+          bill_date: string;
+          due_on: string | null;
+          ref: string;
+          memo: string;
+          status: string;
+          total: number;
+          paid: number;
+          po_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          number?: number | null;
+          supplier_id?: string | null;
+          vendor?: string;
+          bill_date: string;
+          due_on?: string | null;
+          ref?: string;
+          memo?: string;
+          status?: string;
+          total?: number;
+          paid?: number;
+          po_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          number?: number | null;
+          supplier_id?: string | null;
+          vendor?: string;
+          bill_date?: string;
+          due_on?: string | null;
+          ref?: string;
+          memo?: string;
+          status?: string;
+          total?: number;
+          paid?: number;
+          po_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "bills_po_id_fkey"; columns: ["po_id"]; isOneToOne: false; referencedRelation: "purchase_orders"; referencedColumns: ["id"] },
+          { foreignKeyName: "bills_supplier_id_fkey"; columns: ["supplier_id"]; isOneToOne: false; referencedRelation: "suppliers"; referencedColumns: ["id"] },
+          { foreignKeyName: "bills_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      books_settings: {
+        Row: {
+          workspace_id: string;
+          start_date: string;
+          closed_through: string | null;
+          set_up_by: string | null;
+          set_up_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          start_date: string;
+          closed_through?: string | null;
+          set_up_by?: string | null;
+          set_up_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          start_date?: string;
+          closed_through?: string | null;
+          set_up_by?: string | null;
+          set_up_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "books_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       check_ins: {
@@ -1119,6 +1353,57 @@ export type Database = {
           { foreignKeyName: "equipment_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      expenses: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          spent_on: string;
+          payee: string;
+          supplier_id: string | null;
+          account_id: string;
+          paid_from: string;
+          amount: number;
+          memo: string;
+          job_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          spent_on: string;
+          payee?: string;
+          supplier_id?: string | null;
+          account_id: string;
+          paid_from: string;
+          amount: number;
+          memo?: string;
+          job_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          spent_on?: string;
+          payee?: string;
+          supplier_id?: string | null;
+          account_id?: string;
+          paid_from?: string;
+          amount?: number;
+          memo?: string;
+          job_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "expenses_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "expenses_job_id_fkey"; columns: ["job_id"]; isOneToOne: false; referencedRelation: "jobs"; referencedColumns: ["id"] },
+          { foreignKeyName: "expenses_paid_from_fkey"; columns: ["paid_from"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "expenses_supplier_id_fkey"; columns: ["supplier_id"]; isOneToOne: false; referencedRelation: "suppliers"; referencedColumns: ["id"] },
+          { foreignKeyName: "expenses_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       fee_schedule: {
         Row: {
           id: string;
@@ -1551,6 +1836,7 @@ export type Database = {
           stock_applied: boolean;
           notes: string;
           created_at: string;
+          opening: boolean;
         };
         Insert: {
           id?: string;
@@ -1570,6 +1856,7 @@ export type Database = {
           stock_applied?: boolean;
           notes?: string;
           created_at?: string;
+          opening?: boolean;
         };
         Update: {
           id?: string;
@@ -1589,6 +1876,7 @@ export type Database = {
           stock_applied?: boolean;
           notes?: string;
           created_at?: string;
+          opening?: boolean;
         };
         Relationships: [
           { foreignKeyName: "invoices_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -1716,6 +2004,102 @@ export type Database = {
           { foreignKeyName: "jobs_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      journal_entries: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          number: number | null;
+          entry_date: string;
+          memo: string;
+          source: string;
+          source_id: string | null;
+          source_day: string | null;
+          adjusts: boolean;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          number?: number | null;
+          entry_date: string;
+          memo?: string;
+          source: string;
+          source_id?: string | null;
+          source_day?: string | null;
+          adjusts?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          number?: number | null;
+          entry_date?: string;
+          memo?: string;
+          source?: string;
+          source_id?: string | null;
+          source_day?: string | null;
+          adjusts?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "journal_entries_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      journal_lines: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          entry_id: string;
+          account_id: string;
+          debit: number;
+          credit: number;
+          contact_id: string | null;
+          supplier_id: string | null;
+          memo: string;
+          cleared_on: string | null;
+          reconciliation_id: string | null;
+          bank_line_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          entry_id: string;
+          account_id: string;
+          debit?: number;
+          credit?: number;
+          contact_id?: string | null;
+          supplier_id?: string | null;
+          memo?: string;
+          cleared_on?: string | null;
+          reconciliation_id?: string | null;
+          bank_line_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          entry_id?: string;
+          account_id?: string;
+          debit?: number;
+          credit?: number;
+          contact_id?: string | null;
+          supplier_id?: string | null;
+          memo?: string;
+          cleared_on?: string | null;
+          reconciliation_id?: string | null;
+          bank_line_id?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "journal_lines_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "journal_lines_bank_line_id_fkey"; columns: ["bank_line_id"]; isOneToOne: false; referencedRelation: "bank_lines"; referencedColumns: ["id"] },
+          { foreignKeyName: "journal_lines_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "journal_lines_entry_id_fkey"; columns: ["entry_id"]; isOneToOne: false; referencedRelation: "journal_entries"; referencedColumns: ["id"] },
+          { foreignKeyName: "journal_lines_supplier_id_fkey"; columns: ["supplier_id"]; isOneToOne: false; referencedRelation: "suppliers"; referencedColumns: ["id"] },
+          { foreignKeyName: "journal_lines_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       leases: {
         Row: {
           id: string;
@@ -1777,6 +2161,53 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "leases_field_id_fkey"; columns: ["field_id"]; isOneToOne: false; referencedRelation: "oil_fields"; referencedColumns: ["id"] },
           { foreignKeyName: "leases_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      ledger_accounts: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          code: string;
+          name: string;
+          type: string;
+          detail: string;
+          system_key: string | null;
+          description: string;
+          last4: string | null;
+          active: boolean;
+          qbo_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          code: string;
+          name: string;
+          type: string;
+          detail: string;
+          system_key?: string | null;
+          description?: string;
+          last4?: string | null;
+          active?: boolean;
+          qbo_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          code?: string;
+          name?: string;
+          type?: string;
+          detail?: string;
+          system_key?: string | null;
+          description?: string;
+          last4?: string | null;
+          active?: boolean;
+          qbo_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "ledger_accounts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       medications: {
@@ -2821,6 +3252,100 @@ export type Database = {
           { foreignKeyName: "purchase_orders_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      qbo_accounts: {
+        Row: {
+          workspace_id: string;
+          account_id: string;
+          qbo_id: string;
+          qbo_name: string;
+        };
+        Insert: {
+          workspace_id: string;
+          account_id: string;
+          qbo_id: string;
+          qbo_name?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          account_id?: string;
+          qbo_id?: string;
+          qbo_name?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "qbo_accounts_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "qbo_accounts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      qbo_connections: {
+        Row: {
+          workspace_id: string;
+          realm_id: string;
+          company_name: string;
+          sandbox: boolean;
+          tokens: string;
+          sync_from: string | null;
+          connected_by: string | null;
+          connected_at: string;
+          last_sync_at: string | null;
+          last_error: string;
+        };
+        Insert: {
+          workspace_id: string;
+          realm_id: string;
+          company_name?: string;
+          sandbox?: boolean;
+          tokens: string;
+          sync_from?: string | null;
+          connected_by?: string | null;
+          connected_at?: string;
+          last_sync_at?: string | null;
+          last_error?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          realm_id?: string;
+          company_name?: string;
+          sandbox?: boolean;
+          tokens?: string;
+          sync_from?: string | null;
+          connected_by?: string | null;
+          connected_at?: string;
+          last_sync_at?: string | null;
+          last_error?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "qbo_connections_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      qbo_days: {
+        Row: {
+          workspace_id: string;
+          day: string;
+          qbo_id: string | null;
+          sync_token: string | null;
+          hash: string;
+          synced_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          day: string;
+          qbo_id?: string | null;
+          sync_token?: string | null;
+          hash: string;
+          synced_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          day?: string;
+          qbo_id?: string | null;
+          sync_token?: string | null;
+          hash?: string;
+          synced_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "qbo_days_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       recipe_lines: {
         Row: {
           id: string;
@@ -2847,6 +3372,42 @@ export type Database = {
           { foreignKeyName: "recipe_lines_item_id_fkey"; columns: ["item_id"]; isOneToOne: false; referencedRelation: "items"; referencedColumns: ["id"] },
           { foreignKeyName: "recipe_lines_menu_item_id_fkey"; columns: ["menu_item_id"]; isOneToOne: false; referencedRelation: "menu_items"; referencedColumns: ["id"] },
           { foreignKeyName: "recipe_lines_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      reconciliations: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          account_id: string;
+          statement_date: string;
+          statement_balance: number;
+          cleared_count: number;
+          done_by: string | null;
+          done_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          account_id: string;
+          statement_date: string;
+          statement_balance: number;
+          cleared_count?: number;
+          done_by?: string | null;
+          done_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          account_id?: string;
+          statement_date?: string;
+          statement_balance?: number;
+          cleared_count?: number;
+          done_by?: string | null;
+          done_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "reconciliations_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "ledger_accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "reconciliations_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       refill_requests: {
@@ -3586,12 +4147,27 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
+      account_save: { Args: { p_ws: string; p_data: Json; p_id?: string }; Returns: string };
       aide_take: { Args: { p_ws: string; p_calls?: number }; Returns: boolean };
       baa_ready: { Args: never; Returns: Json };
+      bank_accept: { Args: { p_ws: string; p_account: string; p_rules?: boolean }; Returns: number };
+      bank_action: { Args: { p_line: string; p_kind: string; p_data?: Json }; Returns: Json };
+      bank_import: { Args: { p_ws: string; p_account: string; p_lines: Json }; Returns: Json };
+      bank_review: { Args: { p_ws: string; p_account: string; p_status?: string }; Returns: Json };
       batch_file: { Args: { p_batch: string; p_file: string }; Returns: undefined };
       bill_self_pay: { Args: { p_encounter: string; p_codes: string[] }; Returns: string };
       billing_counts: { Args: { p_ws: string }; Returns: Json };
       book_online: { Args: { p_slug: string; p_data: Json }; Returns: Json };
+      books_balance: { Args: { p_ws: string; p_at: string }; Returns: Json };
+      books_close: { Args: { p_ws: string; p_through: string }; Returns: undefined };
+      books_entry: { Args: { p_entry: string }; Returns: Json };
+      books_home: { Args: { p_ws: string }; Returns: Json };
+      books_ledger: { Args: { p_ws: string; p_account: string; p_from: string; p_to: string }; Returns: Json };
+      books_lines: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      books_pnl: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      books_restart: { Args: { p_ws: string; p_start: string; p_opening?: Json }; Returns: undefined };
+      books_setup: { Args: { p_ws: string; p_start: string; p_opening?: Json }; Returns: undefined };
+      books_trial: { Args: { p_ws: string; p_at: string }; Returns: Json };
       bootstrap_admin: { Args: { p_code: string; p_email: string; p_password: string; p_name: string }; Returns: string };
       change_stock: { Args: { p_item: string; p_reason: string; p_qty: number; p_note?: string }; Returns: undefined };
       chart_action: { Args: { p_contact: string; p_kind: string; p_data: Json }; Returns: Json };
@@ -3629,6 +4205,8 @@ export type Database = {
       invite_info: { Args: { p_token: string }; Returns: Json };
       invoice_from_estimate: { Args: { p_estimate: string }; Returns: string };
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
+      journal_delete: { Args: { p_entry: string }; Returns: undefined };
+      journal_save: { Args: { p_ws: string; p_date: string; p_memo: string; p_lines: Json; p_id?: string }; Returns: string };
       log_readings: { Args: { p_ws: string; p_day: string; p_rows: Json }; Returns: number };
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
       money_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
@@ -3648,8 +4226,12 @@ export type Database = {
       pay_view: { Args: { p_token: string }; Returns: Json };
       payroll_report: { Args: { p_ws: string; p_year: number; p_quarter?: number }; Returns: Json };
       production_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      qbo_day_totals: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
+      reconcile_finish: { Args: { p_ws: string; p_account: string; p_date: string; p_balance: number; p_cleared: string[] }; Returns: string };
+      reconcile_undo: { Args: { p_rec: string }; Returns: undefined };
+      reconcile_view: { Args: { p_ws: string; p_account: string; p_date: string }; Returns: Json };
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };

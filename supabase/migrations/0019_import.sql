@@ -3,6 +3,9 @@
 -- they're leaving (QuickBooks, Jobber, Tebra, Square, Mindbody). Every import
 -- is one batch that can be undone, and every row it made is listed.
 
+-- A balance brought over from the old system was income there, not here: the books post it to opening equity.
+alter table public.invoices add column opening boolean not null default false;
+
 create table public.import_batches (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
@@ -127,8 +130,8 @@ begin
         if who is null then raise exception 'Couldn''t tell who owes this: add a name, phone or email'; end if;
         issued := coalesce(nullif(r ->> 'issued_on', '')::date, today);
         due := coalesce(nullif(r ->> 'due_on', '')::date, issued + 30);
-        insert into public.invoices (workspace_id, kind, contact_id, status, issued_on, due_on, notes)
-        values (p_ws, 'invoice', who, 'open', issued, due, left(trim(concat_ws(' ', 'Brought over from ' || nullif(p_source, ''), case when nullif(r ->> 'number_ref', '') is not null then '(their #' || (r ->> 'number_ref') || ')' end)), 2000))
+        insert into public.invoices (workspace_id, kind, contact_id, status, issued_on, due_on, opening, notes)
+        values (p_ws, 'invoice', who, 'open', issued, due, true, left(trim(concat_ws(' ', 'Brought over from ' || nullif(p_source, ''), case when nullif(r ->> 'number_ref', '') is not null then '(their #' || (r ->> 'number_ref') || ')' end)), 2000))
         returning id into inv;
         insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price)
         values (p_ws, inv, 'fee', left(coalesce(nullif(trim(r ->> 'description'), ''), 'Balance brought over'), 200), 1, amt);

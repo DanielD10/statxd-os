@@ -18,7 +18,10 @@ export default async function Money({ params, searchParams }: { params: Promise<
   requireRole(ctx, ["owner", "manager", "billing"]);
   const { supabase, ws, base, today, role } = ctx;
   const per = period(p, today);
-  const { data, error } = await supabase.rpc("money_report", { p_ws: ws.id, p_from: per.from, p_to: per.to });
+  const [{ data, error }, { data: books }] = await Promise.all([
+    supabase.rpc("money_report", { p_ws: ws.id, p_from: per.from, p_to: per.to }),
+    supabase.from("books_settings").select("start_date").eq("workspace_id", ws.id).maybeSingle(),
+  ]);
   if (error || !data) throw new Error(error?.message ?? "The report didn't load.");
   const r = data as unknown as Report;
   const pay = r.labor?.total ?? 0;
@@ -39,7 +42,16 @@ export default async function Money({ params, searchParams }: { params: Promise<
           <h1>Money</h1>
           <p className="lede">
             {per.label}, through {new Date(`${per.to}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })}. Money in is what was actually
-            received; the rest of the bills, like rent, aren&rsquo;t in StatXD.
+            received.{" "}
+            {books ? (
+              <>
+                Rent, bills and the full profit and loss are in <Link href={`${base}/books`}>the books</Link>.
+              </>
+            ) : (
+              <>
+                For rent, bills and a full profit and loss, <Link href={`${base}/books`}>set up the books</Link>.
+              </>
+            )}
           </p>
         </div>
       </div>

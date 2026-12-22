@@ -1233,6 +1233,177 @@ describe("bringing data in", () => {
   });
 });
 
+describe("the books", () => {
+  let owner: string;
+  let ws: string;
+  const acct = async (key: string) => (await one("select id from public.ledger_accounts where workspace_id = $1 and system_key = $2", [ws, key])).id as string;
+  const bal = async (key: string) =>
+    Number((await one("select coalesce(sum(jl.debit - jl.credit), 0)::float b from public.journal_lines jl join public.ledger_accounts a on a.id = jl.account_id where a.workspace_id = $1 and a.system_key = $2", [ws, key])).b);
+  const today = () => new Date().toISOString().slice(0, 10);
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    owner = (await one("select app.create_auth_user('books@shop.example.com', 'books-pass-123', 'Owner') id")).id as string;
+    ws = (await one("insert into public.workspaces (name, slug, industry, timezone) values ('Rio Ledger Co', 'rio-ledger', 'retail', 'UTC') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Owner')", [ws, owner]);
+    // An invoice from before the books start: it's owed on day one.
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name) values ($1, 'Ana', 'Early') returning id", [ws])).id;
+    const inv = (await one("insert into public.invoices (workspace_id, kind, contact_id, status, tax_rate, issued_on) values ($1, 'invoice', $2, 'open', 0, $3) returning id", [ws, c, daysAgo(40)])).id;
+    await q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'service', 'Old work', 1, 300)", [ws, inv]);
+  });
+
+  it("keeps every demo's books in balance, with what each business's sources say", async () => {
+    for (const r of await q("select w.industry, sum(jl.debit)::float d, sum(jl.credit)::float c from public.journal_lines jl join public.workspaces w on w.id = jl.workspace_id group by 1")) {
+      expect(r.d).toBeCloseTo(r.c as number, 2);
+    }
+    // Every paid-for, billed invoice since the start is in the books once.
+    const missing = await one(`select count(*)::int n from public.invoices i join public.books_settings s on s.workspace_id = i.workspace_id
+                                where i.kind in ('invoice', 'sale') and i.status not in ('draft', 'void') and i.total <> 0 and i.issued_on >= s.start_date
+                                  and (select count(*) from public.journal_entries je where je.source = 'invoice' and je.source_id = i.id and not je.adjusts) <> 1`);
+    expect(missing.n).toBe(0);
+    // Receivables in the books equal what's owed on invoices (the clinic's, which has the most).
+    const clinic = demo.clinic.ws;
+    const ar = await one(`select (select coalesce(sum(jl.debit - jl.credit), 0) from public.journal_lines jl join public.ledger_accounts a on a.id = jl.account_id where a.workspace_id = $1 and a.system_key = 'ar')::float books,
+                                 (select coalesce(sum(i.total - i.paid), 0) from public.invoices i where i.workspace_id = $1 and i.kind in ('invoice', 'sale') and i.status in ('open', 'paid', 'written_off'))::float owed`, [clinic]);
+    expect(ar.books).toBeCloseTo(ar.owed as number, 2);
+    // Each demo has a feed to work and a reconciled checking account.
+    expect((await one("select count(*)::int n from public.bank_lines where workspace_id = $1 and status = 'new'", [clinic])).n).toBeGreaterThan(3);
+    expect((await one("select count(*)::int n from public.reconciliations where workspace_id = $1", [clinic])).n).toBe(1);
+  });
+
+  it("sets up once, from a start date, with what was owed and on hand that day", async () => {
+    await expect(as(owner, () => q("select public.books_pnl($1, current_date - 30, current_date)", [ws]))).rejects.toThrow(/aren't set up/);
+    await as(owner, () => q("select public.books_setup($1, $2::date, $3::jsonb)", [ws, daysAgo(10), JSON.stringify({ checking: 5000, credit_card: 400, loans: 2000 })]));
+    await expect(as(owner, () => q("select public.books_setup($1, current_date, '{}')", [ws]))).rejects.toThrow(/already set up/);
+    const open = await one("select je.entry_date::text d, (select sum(debit)::float from public.journal_lines where entry_id = je.id) total from public.journal_entries je where je.workspace_id = $1 and je.source = 'opening'", [ws]);
+    expect(open.d).toBe(daysAgo(11));
+    expect(await bal("checking")).toBe(5000);
+    expect(await bal("ar")).toBe(300);
+    expect(await bal("credit_card")).toBe(-400);
+    expect(await bal("opening")).toBe(-2900);
+    // The opening bank balance is what the statement said: already cleared.
+    expect((await one("select count(*)::int n from public.journal_lines jl join public.journal_entries je on je.id = jl.entry_id where je.workspace_id = $1 and je.source = 'opening' and jl.cleared_on is not null", [ws])).n).toBe(2);
+  });
+
+  it("posts sales, payments, stock, expenses and vendor bills as they happen", async () => {
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name) values ($1, 'Bo', 'Buyer') returning id", [ws])).id;
+    const item = (await one("insert into public.items (workspace_id, name, cost, price, on_hand) values ($1, 'Valve', 12, 30, 10) returning id", [ws])).id;
+    const inv = (await as(owner, () => one("insert into public.invoices (workspace_id, kind, contact_id, status, tax_rate) values ($1, 'sale', $2, 'open', 0.0825) returning id", [ws, c]))).id;
+    await as(owner, () => q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price, taxable, item_id) values ($1, $2, 'item', 'Valve', 2, 30, true, $3), ($1, $2, 'labor', 'Install', 1, 80, false, null)", [ws, inv, item]));
+    expect(await bal("ar")).toBeCloseTo(300 + 144.95, 2);
+    expect(await bal("income_product")).toBe(-60);
+    expect(await bal("income_service")).toBe(-80);
+    expect(await bal("sales_tax")).toBeCloseTo(-4.95, 2);
+    // Paying it by card: money waits in clearing, and the stock that sold leaves inventory at cost.
+    await as(owner, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 144.95, 'card')", [ws, inv]));
+    expect(await bal("card_clearing")).toBeCloseTo(144.95, 2);
+    expect(await bal("ar")).toBe(300);
+    expect(await bal("cogs")).toBe(24);
+    expect(await bal("inventory")).toBe(-24);
+    // An expense from checking, and a vendor bill paid later.
+    const rent = (await one("select id from public.ledger_accounts where workspace_id = $1 and code = '6100'", [ws])).id;
+    const chk = await acct("checking");
+    await as(owner, () => q("insert into public.expenses (workspace_id, spent_on, payee, account_id, paid_from, amount) values ($1, current_date, 'Landlord', $2, $3, 1200)", [ws, rent, chk]));
+    expect(await bal("checking")).toBe(3800);
+    await expect(as(owner, () => q("insert into public.expenses (workspace_id, spent_on, account_id, paid_from, amount) values ($1, current_date, $2, $3, 5)", [ws, rent, rent]))).rejects.toThrow(/Pay from/);
+    const bill = (await as(owner, () => one("insert into public.bills (workspace_id, vendor, bill_date, due_on) values ($1, 'Valve Co', current_date, current_date + 30) returning id", [ws]))).id;
+    const unbilled = await acct("received_unbilled");
+    await as(owner, () => q("insert into public.bill_lines (workspace_id, bill_id, account_id, description, amount) values ($1, $2, $3, 'Valves', 240)", [ws, bill, unbilled]));
+    expect(await bal("ap")).toBe(-240);
+    await as(owner, () => q("insert into public.bill_payments (workspace_id, bill_id, paid_on, amount, paid_from) values ($1, $2, current_date, 240, $3)", [ws, bill, chk]));
+    expect(await bal("ap")).toBe(0);
+    expect(await one("select status from public.bills where id = $1", [bill])).toEqual({ status: "paid" });
+    // A voided invoice comes back out.
+    const inv2 = (await as(owner, () => one("insert into public.invoices (workspace_id, kind, contact_id, status, tax_rate) values ($1, 'invoice', $2, 'open', 0) returning id", [ws, c]))).id;
+    await as(owner, () => q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'service', 'Call', 1, 95)", [ws, inv2]));
+    expect(await bal("ar")).toBe(395);
+    await as(owner, () => q("update public.invoices set status = 'void' where id = $1", [inv2]));
+    expect(await bal("ar")).toBe(300);
+    expect(await one("select count(*)::int n from public.journal_entries where source = 'invoice' and source_id = $1", [inv2])).toEqual({ n: 0 });
+  });
+
+  it("matches the bank feed, files new lines, remembers them, and reconciles", async () => {
+    const chk = await acct("checking");
+    const r = await as(owner, () =>
+      one("select public.bank_import($1, $2, $3::jsonb) r", [
+        ws,
+        chk,
+        JSON.stringify([
+          { date: today(), description: "LANDLORD LLC RENT", amount: -1200 },
+          { date: today(), description: "HEB #432 SAN ANTONIO", amount: -42.1 },
+          { date: today(), description: "HEB #432 SAN ANTONIO", amount: -42.1 },
+          { date: daysAgo(400), description: "Too old", amount: 5 },
+        ]),
+      ]),
+    );
+    expect(r.r).toEqual({ added: 3, duplicates: 0, before_start: 1 });
+    // The same file again adds nothing.
+    const again = await as(owner, () => one("select public.bank_import($1, $2, $3::jsonb) r", [ws, chk, JSON.stringify([{ date: today(), description: "LANDLORD LLC RENT", amount: -1200 }])]));
+    expect(again.r).toMatchObject({ added: 0, duplicates: 1 });
+    const review = (await as(owner, () => one("select public.bank_review($1, $2, 'new') r", [ws, chk]))).r as { lines: { id: string; description: string; suggestion: { kind: string; lines?: string[]; account?: string; why?: string } | null }[] };
+    const rent = review.lines.find((l) => l.description.startsWith("LANDLORD"))!;
+    expect(rent.suggestion?.kind).toBe("match");
+    const heb = review.lines.filter((l) => l.description.startsWith("HEB"));
+    expect(heb[0].suggestion).toMatchObject({ kind: "add", why: "guess" });
+    await as(owner, () => q("select public.bank_action($1, 'match', $2::jsonb)", [rent.id, JSON.stringify({ lines: rent.suggestion!.lines })]));
+    await as(owner, () => q("select public.bank_action($1, 'add', $2::jsonb)", [heb[0].id, JSON.stringify({ account: heb[0].suggestion!.account, payee: "H-E-B" })]));
+    expect(await bal("supplies")).toBeCloseTo(42.1, 2);
+    // Next time the same store is filed the same way.
+    const second = ((await as(owner, () => one("select public.bank_review($1, $2, 'new') r", [ws, chk]))).r as { lines: { id: string; suggestion: { why: string } }[] }).lines;
+    expect(second[0].suggestion.why).toBe("rule");
+    expect(await as(owner, () => one("select public.bank_accept($1, $2, true) n", [ws, chk]))).toEqual({ n: 1 });
+    // Reconcile: opening balance, the rent and both store runs are on the statement.
+    const view = (await as(owner, () => one("select public.reconcile_view($1, $2, current_date) r", [ws, chk]))).r as { lines: { id: string; amount: number; cleared: boolean }[] };
+    const cleared = view.lines.filter((l) => l.cleared).map((l) => l.id);
+    await expect(as(owner, () => q("select public.reconcile_finish($1, $2, current_date, 9999, $3::uuid[])", [ws, chk, cleared]))).rejects.toThrow(/Off by/);
+    await as(owner, () => q("select public.reconcile_finish($1, $2, current_date, $3, $4::uuid[])", [ws, chk, 5000 - 1200 - 84.2, cleared]));
+    expect((await one("select cleared_count from public.reconciliations where account_id = $1", [chk])).cleared_count).toBe(4);
+    // A reconciled line can't be unmatched.
+    await expect(as(owner, () => q("select public.bank_action($1, 'undo')", [rent.id]))).rejects.toThrow(/finished reconciliation/);
+  });
+
+  it("never moves a closed month: a late change posts on the first open day", async () => {
+    const c = (await one("select id from public.contacts where workspace_id = $1 and first_name = 'Bo'", [ws])).id;
+    const inv = (await as(owner, () => one("insert into public.invoices (workspace_id, kind, contact_id, status, tax_rate, issued_on) values ($1, 'invoice', $2, 'open', 0, $3) returning id", [ws, c, daysAgo(5)]))).id;
+    await as(owner, () => q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'service', 'Repair', 1, 500)", [ws, inv]));
+    await as(owner, () => q("select public.books_close($1, $2::date)", [ws, daysAgo(3)]));
+    await as(owner, () => q("update public.invoice_lines set unit_price = 450 where invoice_id = $1", [inv]));
+    const entries = await q("select entry_date::text d, adjusts, (select sum(debit - credit)::float from public.journal_lines jl join public.ledger_accounts a on a.id = jl.account_id where jl.entry_id = je.id and a.system_key = 'ar') ar from public.journal_entries je where source = 'invoice' and source_id = $1 order by adjusts", [inv]);
+    expect(entries).toEqual([
+      { d: daysAgo(5), adjusts: false, ar: 500 },
+      { d: daysAgo(2), adjusts: true, ar: -50 },
+    ]);
+    // Entries by hand: balanced, and not in the closed month.
+    const rent = (await one("select id from public.ledger_accounts where workspace_id = $1 and code = '6100'", [ws])).id;
+    const chk = await acct("checking");
+    await expect(as(owner, () => q("select public.journal_save($1, current_date, 'Oops', $2::jsonb)", [ws, JSON.stringify([{ account: rent, debit: 10 }, { account: chk, credit: 9 }])]))).rejects.toThrow(/equal/);
+    await expect(as(owner, () => q("select public.journal_save($1, $2::date, 'Late', $3::jsonb)", [ws, daysAgo(4), JSON.stringify([{ account: rent, debit: 10 }, { account: chk, credit: 10 }])]))).rejects.toThrow(/closed through/);
+    const id = (await as(owner, () => one("select public.journal_save($1, current_date, 'Depreciation', $2::jsonb) id", [ws, JSON.stringify([{ account: rent, debit: 10 }, { account: chk, credit: 10 }])]))).id;
+    await as(owner, () => q("select public.journal_delete($1)", [id]));
+    // Nobody writes the journal directly.
+    await expect(as(owner, () => q("insert into public.journal_entries (workspace_id, entry_date, source) values ($1, current_date, 'manual')", [ws]))).rejects.toThrow(/permission denied/);
+    await expect(as(owner, () => q("delete from public.journal_lines"))).rejects.toThrow(/permission denied/);
+  });
+
+  it("adds up to the same thing every way it's read, and only for the people who handle money", async () => {
+    const tb = (await as(owner, () => one("select public.books_trial($1, current_date) r", [ws]))).r as { rows: { debit: number; credit: number }[]; retained: number };
+    const d = tb.rows.reduce((s, r) => s + Number(r.debit), 0);
+    const c = tb.rows.reduce((s, r) => s + Number(r.credit), 0) + Number(tb.retained);
+    expect(d).toBeCloseTo(c, 2);
+    const bs = (await as(owner, () => one("select public.books_balance($1, current_date) r", [ws]))).r as { rows: { type: string; amount: number }[]; net_income: number; retained: number };
+    const sum = (t: string) => bs.rows.filter((r) => r.type === t).reduce((s, r) => s + Number(r.amount), 0);
+    expect(sum("asset")).toBeCloseTo(sum("liability") + sum("equity") + Number(bs.net_income) + Number(bs.retained), 2);
+    const pnl = (await as(owner, () => one("select public.books_pnl($1, current_date - 30, current_date) r", [ws]))).r as { rows: { detail: string; amount: number }[] };
+    const net = pnl.rows.reduce((s, r) => s + (r.detail.includes("income") ? 1 : -1) * Number(r.amount), 0);
+    expect(net).toBeCloseTo(Number(bs.net_income), 2);
+    const desk = (await one("select app.create_auth_user('desk-books@shop.example.com', 'desk-pass-1234', 'Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'front_desk', 'Desk')", [ws, desk]);
+    await expect(as(desk, () => q("select public.books_home($1)", [ws]))).rejects.toThrow(/can't see the books/);
+    await expect(as(desk, () => q("select * from public.journal_lines"))).resolves.toEqual([]);
+    await expect(as(demo.clinic.user, () => q("select public.books_pnl($1, current_date - 30, current_date)", [ws]))).rejects.toThrow(/can't see the books/);
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");
