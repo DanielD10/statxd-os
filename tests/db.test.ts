@@ -1876,6 +1876,79 @@ describe("payroll taxes filed through Check", () => {
   });
 });
 
+describe("oil and gas: the field app's readings and the RRC's Form PR", () => {
+  const og = () => demo.oil_gas;
+
+  it("saves readings sent from a phone once, keeps a newer reading, and reports each row", async () => {
+    const wells = await q("select id from public.wells where workspace_id = $1 and kind = 'oil' and status = 'producing' order by name limit 2", [og().ws]);
+    const day = (await one("select ((now() at time zone 'America/Chicago')::date - 3)::text d")).d as string;
+    const a = "11111111-1111-4111-8111-111111111111";
+    const b = "22222222-2222-4222-8222-222222222222";
+    const rows = [
+      { client_id: a, well_id: wells[0].id, day, oil: "41.5", gas: "60", water: "12", hours: "24", reason: "", captured_at: new Date(Date.now() - 3600_000).toISOString() },
+      { client_id: b, well_id: demo.clinic.ws, day, oil: "1" },
+    ];
+    const out = (await as(og().user, () => one("select public.readings_sync($1, $2) r", [og().ws, rows]))).r as Row[];
+    expect(out[0]).toEqual({ client_id: a, status: "saved" });
+    expect(out[1]).toMatchObject({ client_id: b, status: "error", message: expect.stringMatching(/isn't in this business/) });
+    expect(Number((await one("select oil_bbl from public.well_readings where well_id = $1 and day = $2", [wells[0].id, day])).oil_bbl)).toBe(41.5);
+    // Sent again from a phone that didn't hear back: saved once.
+    expect(((await as(og().user, () => one("select public.readings_sync($1, $2) r", [og().ws, rows.slice(0, 1)]))).r as Row[])[0].status).toBe("duplicate");
+    // The office corrects it; an older reading from a truck doesn't overwrite that.
+    await as(og().user, () => q("select public.log_readings($1, $2::date, $3)", [og().ws, day, [{ well_id: wells[0].id, oil: "43", gas: "61", water: "12" }]]));
+    const late = [{ client_id: "33333333-3333-4333-8333-333333333333", well_id: wells[0].id, day, oil: "39", captured_at: new Date(Date.now() - 7200_000).toISOString() }];
+    expect(((await as(og().user, () => one("select public.readings_sync($1, $2) r", [og().ws, late]))).r as Row[])[0].status).toBe("kept_newer");
+    expect(Number((await one("select oil_bbl from public.well_readings where well_id = $1 and day = $2", [wells[0].id, day])).oil_bbl)).toBe(43);
+    const future = [{ client_id: "44444444-4444-4444-8444-444444444444", well_id: wells[1].id, day: "2099-01-01", oil: "1" }];
+    expect(((await as(og().user, () => one("select public.readings_sync($1, $2) r", [og().ws, future]))).r as Row[])[0]).toMatchObject({ status: "error", message: expect.stringMatching(/hasn't happened yet/) });
+    await expect(as(demo.clinic.user, () => q("select public.readings_sync($1, '[]')", [og().ws]))).rejects.toThrow(/Not allowed/);
+  });
+
+  it("works out a month's Form PR from the gauge sheet, balances it, and locks it once filed", async () => {
+    const cycle = (await one("select (date_trunc('month', now()) - interval '1 month')::date::text c")).c as string;
+    const n = (await as(og().user, () => one("select public.pr_prepare($1, $2) n", [og().ws, cycle]))).n as number;
+    expect(n).toBeGreaterThan(0);
+    await expect(as(og().user, () => q("select public.pr_prepare($1, date_trunc('month', now())::date)", [og().ws]))).rejects.toThrow(/once it's over/);
+    const reps = await q("select p.*, l.oil_disposition, l.gas_disposition, l.rrc_number from public.pr_reports p join public.leases l on l.id = p.lease_id where p.workspace_id = $1 and p.cycle = $2 order by l.name", [og().ws, cycle]);
+    const r = reps.find((x) => x.lease_type === "O" && Number(x.liq_produced) > 0) as Row;
+    const expectGas = await one(
+      "select round(sum(r.gas_mcf))::int g, round(sum(r.oil_bbl))::int o from public.well_readings r join public.wells w on w.id = r.well_id where w.lease_id = $1 and r.day >= $2::date and r.day < ($2::date + interval '1 month')",
+      [r.lease_id, cycle],
+    );
+    expect({ gas: r.gas_produced, liq: r.liq_produced }).toEqual({ gas: expectGas.g ?? 0, liq: expectGas.o ?? 0 });
+    expect(r.liq_disp).toEqual({ [String(r.oil_disposition)]: r.liq_produced });
+    expect(String(r.rrc_number)).toMatch(/^\d{5}$/);
+    const gasLease = reps.find((x) => x.lease_type === "G");
+    if (gasLease) expect(String(gasLease.rrc_number)).toMatch(/^\d{6}$/);
+    // Checked against the tanks: 30 barrels still in them, some gas flared.
+    const liq = { [String(r.oil_disposition)]: Number(r.liq_produced) - 30 };
+    const gas = { "2": Number(r.gas_produced) - 15, "10": 15 };
+    await expect(as(og().user, () => q("select public.pr_save($1, $2, $3, '{}', 0)", [r.id, gas, liq]))).rejects.toThrow(/Oil doesn't balance/);
+    await expect(as(og().user, () => q("select public.pr_save($1, $2, $3, '{}', 30)", [r.id, gas, liq]))).rejects.toThrow(/why gas was flared/);
+    await expect(as(og().user, () => q("select public.pr_save($1, $2, $3, '{}', 30)", [r.id, { "2": 1 }, liq]))).rejects.toThrow(/Gas doesn't balance/);
+    await expect(as(og().user, () => q("select public.pr_save($1, $2, $3, '{}', 30)", [r.id, { "9": Number(r.gas_produced) }, liq]))).rejects.toThrow(/isn't one the RRC takes/);
+    await as(og().user, () => q("select public.pr_save($1, $2, $3, $4, 30)", [r.id, gas, liq, { gas10: "AR" }]));
+    // Brought up to date again, what was checked by hand stays.
+    await as(og().user, () => q("select public.pr_prepare($1, $2)", [og().ws, cycle]));
+    expect(await one("select ending_storage, checked, gas_disp from public.pr_reports where id = $1", [r.id])).toEqual({ ending_storage: 30, checked: true, gas_disp: gas });
+    await expect(as(og().user, () => q("select public.pr_filed($1, $2)", [og().ws, cycle]))).rejects.toThrow(/Check every lease first/);
+    for (const x of reps.filter((y) => y.id !== r.id)) {
+      await as(og().user, () => q("select public.pr_save($1, $2, $3, '{}', $4)", [x.id, x.gas_disp, x.liq_disp, x.ending_storage]));
+    }
+    const filed = (await as(og().user, () => one("select public.pr_filed($1, $2) n", [og().ws, cycle]))).n;
+    expect(filed).toBe(reps.length);
+    await expect(as(og().user, () => q("select public.pr_save($1, $2, $3, $4, 30)", [r.id, gas, liq, { gas10: "AR" }]))).rejects.toThrow(/was filed/);
+    // Next month starts with what was left in the tanks.
+    const next = (await one("select ($1::date + interval '1 month')::date::text c", [cycle])).c as string;
+    if (next < ((await one("select date_trunc('month', now())::date::text c")).c as string)) {
+      await as(og().user, () => q("select public.pr_prepare($1, $2)", [og().ws, next]));
+      expect((await one("select beginning_storage from public.pr_reports where lease_id = $1 and cycle = $2", [r.lease_id, next])).beginning_storage).toBe(30);
+    }
+    const s = await one("select rrc_operator, rrc_agent_phone from public.oil_settings where workspace_id = $1", [og().ws]);
+    expect(s).toEqual({ rrc_operator: "123456", rrc_agent_phone: "2105550100" });
+  });
+});
+
 describe("a contractor's jobs: photos, payment schedules and change orders", () => {
   const JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCrRRRXkHuH/9k=";
   const co = () => demo.contractor;

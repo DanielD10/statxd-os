@@ -82,6 +82,14 @@ export default async function Production({ params, searchParams }: { params: Pro
           <Link href={`${base}/production/gauge`} className="btn">
             Gauge sheet
           </Link>
+          <Link href={`/field/${slug}`} className="btn ghost">
+            Field app
+          </Link>
+          {["owner", "manager", "billing"].includes(ctx.role) ? (
+            <Link href={`${base}/production/rrc`} className="btn ghost">
+              Form PR
+            </Link>
+          ) : null}
         </div>
       </div>
       <nav className="actions" aria-label="Period" style={{ marginBottom: 18 }}>

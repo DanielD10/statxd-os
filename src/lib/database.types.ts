@@ -2721,6 +2721,8 @@ export type Database = {
           notes: string;
           custom: Json;
           created_at: string;
+          oil_disposition: string;
+          gas_disposition: string;
         };
         Insert: {
           id?: string;
@@ -2740,6 +2742,8 @@ export type Database = {
           notes?: string;
           custom?: Json;
           created_at?: string;
+          oil_disposition?: string;
+          gas_disposition?: string;
         };
         Update: {
           id?: string;
@@ -2759,6 +2763,8 @@ export type Database = {
           notes?: string;
           custom?: Json;
           created_at?: string;
+          oil_disposition?: string;
+          gas_disposition?: string;
         };
         Relationships: [
           { foreignKeyName: "leases_field_id_fkey"; columns: ["field_id"]; isOneToOne: false; referencedRelation: "oil_fields"; referencedColumns: ["id"] },
@@ -3059,6 +3065,11 @@ export type Database = {
           oil_fee_bbl: number;
           gas_fee_mcf: number;
           boe_mcf: number;
+          rrc_operator: string;
+          rrc_agent_id: string;
+          rrc_agent_name: string;
+          rrc_agent_email: string;
+          rrc_agent_phone: string;
         };
         Insert: {
           workspace_id: string;
@@ -3069,6 +3080,11 @@ export type Database = {
           oil_fee_bbl?: number;
           gas_fee_mcf?: number;
           boe_mcf?: number;
+          rrc_operator?: string;
+          rrc_agent_id?: string;
+          rrc_agent_name?: string;
+          rrc_agent_email?: string;
+          rrc_agent_phone?: string;
         };
         Update: {
           workspace_id?: string;
@@ -3079,6 +3095,11 @@ export type Database = {
           oil_fee_bbl?: number;
           gas_fee_mcf?: number;
           boe_mcf?: number;
+          rrc_operator?: string;
+          rrc_agent_id?: string;
+          rrc_agent_name?: string;
+          rrc_agent_email?: string;
+          rrc_agent_phone?: string;
         };
         Relationships: [
           { foreignKeyName: "oil_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -3816,6 +3837,63 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+        ];
+      };
+      pr_reports: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          lease_id: string;
+          cycle: string;
+          lease_type: string;
+          gas_produced: number;
+          liq_produced: number;
+          gas_disp: Json;
+          liq_disp: Json;
+          remarks: Json;
+          beginning_storage: number;
+          ending_storage: number;
+          checked: boolean;
+          filed_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          lease_id: string;
+          cycle: string;
+          lease_type: string;
+          gas_produced?: number;
+          liq_produced?: number;
+          gas_disp?: Json;
+          liq_disp?: Json;
+          remarks?: Json;
+          beginning_storage?: number;
+          ending_storage?: number;
+          checked?: boolean;
+          filed_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          lease_id?: string;
+          cycle?: string;
+          lease_type?: string;
+          gas_produced?: number;
+          liq_produced?: number;
+          gas_disp?: Json;
+          liq_disp?: Json;
+          remarks?: Json;
+          beginning_storage?: number;
+          ending_storage?: number;
+          checked?: boolean;
+          filed_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "pr_reports_lease_id_fkey"; columns: ["lease_id"]; isOneToOne: false; referencedRelation: "leases"; referencedColumns: ["id"] },
+          { foreignKeyName: "pr_reports_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       problems: {
@@ -4765,6 +4843,7 @@ export type Database = {
           custom: Json;
           recorded_by: string | null;
           recorded_at: string;
+          client_id: string | null;
         };
         Insert: {
           id?: string;
@@ -4783,6 +4862,7 @@ export type Database = {
           custom?: Json;
           recorded_by?: string | null;
           recorded_at?: string;
+          client_id?: string | null;
         };
         Update: {
           id?: string;
@@ -4801,6 +4881,7 @@ export type Database = {
           custom?: Json;
           recorded_by?: string | null;
           recorded_at?: string;
+          client_id?: string | null;
         };
         Relationships: [
           { foreignKeyName: "well_readings_well_id_fkey"; columns: ["well_id"]; isOneToOne: false; referencedRelation: "wells"; referencedColumns: ["id"] },
@@ -5067,10 +5148,15 @@ export type Database = {
       portal_unlock: { Args: { p_token: string; p_dob: string }; Returns: Json };
       portal_videos: { Args: { p_token: string; p_session?: string }; Returns: Json };
       portal_view: { Args: { p_token: string; p_session?: string }; Returns: Json };
+      pr_filed: { Args: { p_ws: string; p_cycle: string }; Returns: number };
+      pr_prepare: { Args: { p_ws: string; p_cycle: string }; Returns: number };
+      pr_save: { Args: { p_report: string; p_gas: Json; p_liq: Json; p_remarks: Json; p_ending: number }; Returns: undefined };
+      pr_settings: { Args: { p_ws: string; p_operator: string; p_agent_id: string; p_agent_name: string; p_agent_email: string; p_agent_phone: string }; Returns: undefined };
       production_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       qbo_day_totals: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       reader_add: { Args: { p_ws: string; p_stripe_reader: string; p_label: string; p_device: string; p_serial: string; p_simulated: boolean }; Returns: string };
       reader_remove: { Args: { p_reader: string }; Returns: undefined };
+      readings_sync: { Args: { p_ws: string; p_rows: Json }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
       reconcile_finish: { Args: { p_ws: string; p_account: string; p_date: string; p_balance: number; p_cleared: string[] }; Returns: string };

@@ -357,3 +357,73 @@ export async function toggleCustomField(slug: string, id: string, active: boolea
     LEADS,
   );
 }
+
+/* ─────────── the RRC's monthly production report ─────────── */
+
+const PR_ROLES = ["owner", "manager", "billing"] as const;
+
+/** Works out a month's report for every lease from the gauge sheet, keeping what's been checked by hand. */
+export async function preparePr(slug: string, cycle: string): Promise<Result> {
+  return run(
+    slug,
+    async ({ supabase, ws }) => {
+      if (!/^\d{4}-\d{2}$/.test(cycle)) throw new Error("Pick a month.");
+      const n = must(await supabase.rpc("pr_prepare", { p_ws: ws.id, p_cycle: `${cycle}-01` }));
+      return n ? `Worked out ${n} ${n === 1 ? "lease" : "leases"} from the gauge sheet.` : "No leases with RRC numbers made anything that month.";
+    },
+    [...PR_ROLES],
+  );
+}
+
+/** One lease's report, checked against the tank gauges and run tickets. */
+export async function savePr(slug: string, reportId: string, fd: FormData): Promise<Result> {
+  return run(
+    slug,
+    async ({ supabase }) => {
+      const pick = (prefix: string) => {
+        const out: Record<string, number> = {};
+        for (const [k, v] of fd.entries()) {
+          if (!k.startsWith(prefix) || typeof v !== "string" || v.trim() === "") continue;
+          const x = Number(v.replace(/[,\s]/g, ""));
+          if (!Number.isInteger(x) || x < 0) throw new Error("Volumes are whole numbers, zero or more.");
+          if (x > 0) out[k.slice(prefix.length)] = x;
+        }
+        return out;
+      };
+      const ending = Number(text(fd, "ending").replace(/[,\s]/g, ""));
+      if (!Number.isInteger(ending) || ending < 0) throw new Error("Enter the barrels in the tanks at the end of the month, as a whole number.");
+      const remarks: Record<string, string> = {};
+      for (const k of ["gas10", "gas11", "liq75"]) if (text(fd, `r_${k}`)) remarks[k] = text(fd, `r_${k}`).toUpperCase().slice(0, k === "liq75" ? 50 : 20);
+      if (remarks.liq75) remarks.liq75 = text(fd, "r_liq75").slice(0, 50);
+      must(await supabase.rpc("pr_save", { p_report: reportId, p_gas: pick("g_"), p_liq: pick("l_"), p_remarks: remarks, p_ending: ending }));
+      return "Checked and balanced.";
+    },
+    [...PR_ROLES],
+  );
+}
+
+export async function savePrSettings(slug: string, fd: FormData): Promise<Result> {
+  return run(
+    slug,
+    async ({ supabase, ws }) => {
+      const op = text(fd, "operator");
+      if (op && !/^\d{6}$/.test(op)) throw new Error("The RRC operator number is six digits.");
+      const phone = text(fd, "phone").replace(/\D/g, "");
+      if (phone && phone.length !== 10) throw new Error("The phone number is ten digits.");
+      must(await supabase.rpc("pr_settings", { p_ws: ws.id, p_operator: op, p_agent_id: text(fd, "agent_id"), p_agent_name: text(fd, "agent_name"), p_agent_email: text(fd, "agent_email"), p_agent_phone: phone }));
+      return "Saved.";
+    },
+    ["owner", "manager"],
+  );
+}
+
+export async function markPrFiled(slug: string, cycle: string): Promise<Result> {
+  return run(
+    slug,
+    async ({ supabase, ws }) => {
+      const n = must(await supabase.rpc("pr_filed", { p_ws: ws.id, p_cycle: `${cycle}-01` }));
+      return `Marked ${n} ${n === 1 ? "report" : "reports"} filed. They're locked now; corrections go to the RRC.`;
+    },
+    [...PR_ROLES],
+  );
+}
