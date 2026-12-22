@@ -18,3 +18,18 @@ select cron.schedule('statxd-outbox', '*/5 * * * *', $$
     headers := jsonb_build_object('authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'statxd_cron_key')),
     timeout_milliseconds := 30000)
 $$);
+
+-- Each morning (6:05 AM Central): memberships that renew are billed and what's due on a card on file is
+-- charged; then (6:20) insurers' payment files are fetched from the clearinghouse and posted.
+select cron.schedule('statxd-autopay', '5 12 * * *', $$
+  select net.http_post(
+    url := 'https://<your site>/api/cron/autopay',
+    headers := jsonb_build_object('authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'statxd_cron_key')),
+    timeout_milliseconds := 300000)
+$$);
+select cron.schedule('statxd-clearinghouse', '20 12 * * *', $$
+  select net.http_post(
+    url := 'https://<your site>/api/cron/clearinghouse',
+    headers := jsonb_build_object('authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'statxd_cron_key')),
+    timeout_milliseconds := 300000)
+$$);

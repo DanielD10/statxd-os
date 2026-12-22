@@ -6,29 +6,37 @@ public page. Built by StatXD for nine kinds of business on one shared core, so
 nothing has to be wired between separate products:
 
 - **Clinics**: charts with SOAP notes that lock when signed, refills, allergies,
-  medications, problems, vitals, vaccines given from inventory lots, and
-  medical billing (below).
+  medications, problems, vitals, vaccines given from inventory lots, labs,
+  e-prescribing, video visits, an AI scribe, and medical billing (below).
 - **Restaurants and coffee**: a register, an order rail, menu recipes that take
   ingredients off the shelf as they sell, cost and margin per item, order-ahead
-  for pickup.
+  for pickup, gift cards.
 - **Contractors**: a job board from lead to punch list, estimates that become
-  invoices, materials issued to each job, crews, estimate requests from the web.
-- **Gyms, massage and studios**: a check-in desk, plans and packs, renewals,
-  trainer and room bookings, online booking.
-- **Salons and barbers**: the book, online booking, retail products,
-  commission pay.
+  invoices, contracts paid in parts with retainage, change orders, job photos,
+  materials issued to each job, crews, estimate requests from the web.
+- **Gyms, massage and studios**: a check-in tablet by the door, plans, packs
+  and packages that pay for appointments, renewals, gift cards, trainer and
+  room bookings, online booking.
+- **Salons and barbers**: the book, online booking, packages and clubs, gift
+  cards, retail products, commission pay.
 - **Auto repair**: work orders with the vehicle on them, parts, estimates,
   service appointments booked online.
 - **Home services** (HVAC, plumbing, electrical): service calls with the
   equipment on them, parts, techs, service requests from the web.
 - **Shops**: sales, products, purchase orders, customers.
 - **Oil and gas**: for an operator, fields, leases and wells with a daily gauge
-  sheet, rolled up into production, decline, water cut, GOR, uptime and what
-  each lease's barrels are worth after royalty and Texas production tax, with
-  a list of wells that dropped, went down, made more water or weren't gauged.
-  For a service company, field tickets (crew hours, equipment, materials)
-  signed by the company man on location and turned into net-30 invoices, and
-  equipment hours, use and service due.
+  sheet (also on a field app that works without signal), rolled up into
+  production, decline, water cut, GOR, uptime and what each lease's barrels are
+  worth after royalty and Texas production tax, with a list of wells that
+  dropped, went down, made more water or weren't gauged, and the Railroad
+  Commission's monthly Form PR. For a service company, field tickets (crew
+  hours, equipment, materials) signed by the company man on location and
+  turned into net-30 invoices, and equipment hours, use and service due.
+
+Under all of them: the books, payroll filed through Check, cards and autopay,
+collections, one inbox, automatic texts, an AI phone receptionist, each
+customer's own page with forms and e-signatures, data brought over from the
+old system, and AIDE.
 
 Each kind is the same tables with different rooms switched on
 (`src/lib/industry.ts`): schedule, jobs, orders, members, clinical, production,
@@ -55,10 +63,87 @@ leases, daily readings, tickets and equipment (Settings).
   (CARC) until they're appealed, corrected (frequency 7) or written off.
   Underpayments against contracted rates show on the claim. A CMS-1500 prints
   for paper payers.
+- **The clearinghouse** (Stedi): coverage checked live from the chart, claims
+  sent one by one with the acknowledgment read back, claim status asked from
+  the claim, and insurers' payment files fetched and posted each morning to the
+  practice they pay. A send that times out is never sent twice.
 - **Setup**: billing profile, payers with filing limits, fee schedule, payer
   contracted rates, coverage checks recorded on the chart.
 - CPT descriptions in the app are our own words. Official CPT descriptors are
   the AMA's and need a license to display.
+
+## A clinic's connections
+
+- **E-prescribing** through DoseSpot: the provider opens DoseSpot from the
+  chart by single sign-on; each clinic's key is sealed by the server before
+  it's stored, and DoseSpot verifies each prescriber.
+- **Labs**: orders with LOINC tests, a printable requisition, results filed by
+  order number from HL7 files, critical values flagged, signed off by
+  providers only. The front desk sees that results came, not what they say.
+- **Video visits** on Daily: a room opens around the visit's time, the link
+  rides in the reminder texts and on the patient's page.
+
+## AI at work
+
+- **The scribe.** From the open note, the provider records the visit with the
+  patient's agreement. It goes up in two-minute parts, each turned into text by
+  Deepgram's medical model as it arrives; the audio is never kept. When they
+  stop, AIDE drafts the SOAP note, the patient's instructions and a diagnosis
+  code from the transcript and the chart (allergies, medicines, the visit's
+  vitals), with a short list of what to check before signing. The provider
+  ticks which parts go into the note; nothing reaches the chart until they save
+  or sign, and signing deletes the transcript. Every look is logged. The demo
+  can try a scripted visit without a microphone.
+- **Photos into forms.** *Read the card from a photo* fills the insurance form
+  (front, or front and back) and says what it couldn't read; *Read a receipt*
+  fills an expense. The photo isn't kept.
+- **Claims.** *Ask AIDE to look it over* gives a coder's read of a claim
+  (modifiers, pointers, codes the note doesn't support, what a denial points
+  to). For a denied claim, AIDE drafts a first appeal letter from the denial
+  and the note, kept on the claim to edit and print on the practice's
+  letterhead.
+- **Collections and replies.** On an account, AIDE drafts a text with the
+  balance, the plan and the pay link, never threatening and never saying what
+  the bill was for. Inbox replies know what someone owes but bring it up only
+  when their message is about money.
+- **Out of the ordinary.** Today shows owners, managers and billing what's
+  changed against the weeks before: money in down or up, no-shows, write-offs,
+  denied claims, voided bills, stock thrown out. AIDE's briefing and answers
+  see it too.
+
+## Contractors' jobs
+
+Photos from the site, shrunk in the browser with the location data stripped,
+filed by before, during, after and problems found, and shared with the
+customer one by one. Contracts paid in parts on a schedule the customer signs:
+the deposit billed at signing, each draw in order with retainage held back and
+released at the end. Change orders priced against the contract, so the
+customer sees what it comes to before signing.
+
+## Gyms, studios and salons
+
+A tablet by the door where members check themselves in by phone number or the
+code on their own page (first name and plan only, guesses limited). Packages
+and clubs that pay for appointments as well as visits. Gift cards sold at the
+desk or online through Stripe, texted to the buyer, spent against any bill by
+code, and kept on the books as owed until they're used.
+
+## Oil and gas in the field
+
+The field app installs to a pumper's home screen and works without signal:
+readings are held on the phone and sent when there's signal, saved once however
+often they're sent, and never written over a newer reading. The Railroad
+Commission's Form PR is worked out from the gauge sheet, balanced lease by
+lease against storage and dispositions, and written as the RRC's EDI upload
+file, due the last working day of the next month.
+
+## Customers' own pages, forms and e-signatures
+
+Each customer gets a page of their own (at clinics, gated by birth date):
+bookings, bills to pay, forms to fill in, photos from their job, a check-in
+code, a video visit link. Intake, consent and waiver forms are built per trade
+and signed by finger or typed name with ESIGN consent, a sealed hash and a
+signing record. Estimates and change orders are accepted by signature.
 
 ## The front door
 
@@ -79,6 +164,22 @@ prorated, commission on sessions), sales tax by month for the Texas return,
 unpaid bills by age. Downloads: journal entries for QuickBooks or Xero,
 payments, invoices, sales tax, payroll hours and gross for Gusto or ADP,
 claims. Cells that look like formulas are neutralized.
+
+**The books** keep themselves: every bill, payment, insurer check, order,
+stock move, gift card and payroll run posts to a double-entry ledger as it
+happens. Expenses (typed or read from a receipt), vendor bills and the bank
+feed (with matching rules and reconciliation) fill in the rest. Profit and
+loss, balance sheet, trial balance, closed months that never move. For an
+accountant in QuickBooks Online, each day goes over as one journal entry of
+totals by account; nothing about a customer or patient leaves.
+
+**Cards.** A card on file for autopay with recorded consent, morning charges
+of what's due, desk charges, and Stripe Terminal readers at the counter. Card
+numbers never touch StatXD; a payment posts only from Stripe's signed event.
+
+**Bringing data over.** People, balances, bookings, stock and team from CSV or
+Excel (QuickBooks, Jobber, Tebra, Square, Mindbody exports), with column
+matching, checks, and one undo per import.
 
 ## Payroll
 
@@ -101,6 +202,12 @@ report, W-2 boxes (including the new 2026 box 12 codes TP and TT) and
 using a key only the server has (`PAYROLL_ENCRYPTION_KEY`); the database keeps
 the last four digits.
 
+**Filed for you, through Check.** Once a business finishes Check's setup, an
+approved run goes to Check, which takes the money from the business's bank,
+pays people by direct deposit, deposits the payroll taxes, files the 941, 940
+and state returns, and sends W-2s and 1099s. Each person finishes their own
+setup from a link.
+
 ## AIDE and the inbox
 
 - **One inbox.** Every text and email with a customer, threaded by person, with
@@ -115,6 +222,11 @@ the last four digits.
   nothing happens until a person says yes.
 - **Drafts and the briefing.** AIDE drafts replies in the inbox for a person to
   edit and send, and writes a short morning briefing on Today for the team.
+- **The phone receptionist.** The business's Twilio number rings into AIDE,
+  which answers in English or Spanish, books, moves and cancels appointments,
+  answers from what the business wrote down, takes messages, and hands the
+  caller to a person. Every call is in the inbox with its transcript and a
+  summary.
 - **Limits.** Each workspace has a daily ceiling on AI calls (lower for the
   demos). In a clinic with real patient records, AIDE and patient messaging wait
   for StatXD's own signed business associate agreements (below).
@@ -172,13 +284,16 @@ the visit is for, and a clinic's texts wait for StatXD's texting agreement.
 
 StatXD records its own BAAs on `/admin`: database (Supabase, Team plan plus
 the HIPAA add-on), hosting (Vercel's HIPAA add-on), AI (Anthropic's
-HIPAA-ready API), texting (Twilio Security or Enterprise Edition) and email
-(Paubox; Resend doesn't sign one). The database enforces them: no clinic can
-switch on real patient data until the database and hosting agreements are
-marked signed (and marking either unsigned switches every clinic back off);
-AIDE won't read a live clinic's records without the AI agreement; patient
-texts are held until the texting agreement is signed. Clinics then sign a BAA
-with StatXD.
+HIPAA-ready API), texting (Twilio Security or Enterprise Edition), email
+(Paubox; Resend doesn't sign one), the clearinghouse (Stedi, on a paid plan),
+e-prescribing (DoseSpot's partner contract), video (Daily's healthcare
+add-on) and speech to text for the scribe (Deepgram, through its sales team).
+The database enforces them: no clinic can switch on real patient data until the
+database and hosting agreements are marked signed (and marking either unsigned
+switches every clinic back off); AIDE won't read a live clinic's records
+without the AI agreement; patient texts are held until the texting agreement is
+signed; claims, prescriptions, video and recordings wait for their own vendor's.
+Clinics then sign a BAA with StatXD.
 
 ## How it's built
 
@@ -217,8 +332,9 @@ Owners and managers invite their staff the same way.
 
 ### The demos
 
-Four demo businesses are built by `supabase/migrations/0004_demo.sql`,
-`0007_billing_demo.sql` and `0090_demo_build.sql`, with whole months of
+Five demo businesses are built by `supabase/migrations/0004_demo.sql`,
+`0007_billing_demo.sql`, the seed parts of later migrations and
+`0090_demo_build.sql`, with whole months of
 history. They reset every night to their own settings and catch up to the clock
 every ten minutes (`supabase/cron.sql`), so a visitor at 10 AM sees a morning's
 work. Each demo door signs the visitor in with a password only the server knows.
@@ -234,7 +350,9 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local \
 DEMO_PASSWORD=demo-password-123 npm run dev
 ```
 
-The stand-in is for previews and screenshots only; it's never deployed.
+The stand-in is for previews and screenshots only; it's never deployed. To try
+AIDE or the scribe without real keys, point `ANTHROPIC_BASE_URL` and
+`DEEPGRAM_BASE_URL` at a local stand-in that answers like the real APIs.
 `node scripts/sql.mjs "select …"` runs SQL against a fresh seeded database.
 
 ## Checks
@@ -257,36 +375,73 @@ business's dictionary and shortcuts stay its own, collections logs every step
 and write-offs never count as money in, a Stripe payment posts only with
 Stripe's signature and only once, bookings line up the right texts (and moving
 or cancelling one calls them off), C, STOP and START replies work, reminders
-go out once on the day they're due, invites work once, demos rebuild. The
+go out once on the day they're due, invites work once, demos rebuild, the
+scribe's transcripts stay behind the chart's door and are deleted at signing,
+gift cards stay owed until spent, the kiosk limits guesses, field readings
+save once, Form PR balances, claims are never sent twice on a timeout. The
 coding engine, the X12 files, the report periods, the ACH file, the tax due
-dates, the encryption, the spelling and grammar check, the sender's rules and
-AIDE's tool loop have their own tests.
+dates, the encryption, the spelling and grammar check, the sender's rules,
+AIDE's tool loop, the HL7 and RRC files, Stedi's acknowledgments, and the
+scribe's and photo readers' parsing have their own tests.
 
 After a schema change, `npm run types` regenerates `src/lib/database.types.ts`.
 
 ## Deploying
 
-1. Supabase: apply `supabase/migrations` in order (`0001` to `0018`, then
+1. **Supabase**: apply `supabase/migrations` in order (`0001` to `0031`, then
    `0090`), then `supabase/cron.sql` (fill in the site address and sending key
-   first; see step 4). Store the hashes of the setup code and
-   the demo password in `app.settings` (`setup_code_hash`,
-   `demo_password_hash`, bcrypt via `extensions.crypt`).
-2. Vercel: set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-   `DEMO_PASSWORD` and `SETUP_CODE`. For payroll, `PAYROLL_ENCRYPTION_KEY`
-   (32 or more random characters; keep a copy somewhere safe, since stored SSNs
-   and accounts can't be read without it). For AIDE, `ANTHROPIC_API_KEY`
-   (and `AIDE_MODEL` to pick a model other than `claude-sonnet-5-5`). For
-   messages, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`,
-   `RESEND_API_KEY`, `RESEND_FROM`, and `NEXT_PUBLIC_SITE_URL` (the site's
-   address, for the incoming-text webhook, pay links and Stripe). For card
-   payments, `STRIPE_SECRET_KEY` (StatXD's own Stripe account, with Connect
-   turned on). For automatic texts, `STATXD_CRON_KEY` (step 4).
+   first; see step 4). Store the hashes of the setup code and the demo password
+   in `app.settings` (`setup_code_hash`, `demo_password_hash`, bcrypt via
+   `extensions.crypt`).
+2. **Vercel**: set the environment variables below. Deploys go from GitHub.
 3. Open `/setup` once with the setup code to make the admin login, then make
    businesses from `/admin`.
 4. On `/admin`, under *Automatic texts and online payments*: make the sending
-   key and set it as `STATXD_CRON_KEY` (and in `supabase/cron.sql`, which calls
-   `/api/cron/outbox` every five minutes). In Stripe, add a webhook endpoint for
-   `/api/stripe/webhook` listening to events on connected accounts
-   (`checkout.session.completed`, `checkout.session.async_payment_succeeded`)
-   and paste its signing secret on `/admin`. Each business's owner then sets up
-   card payments from Settings, which sends them through Stripe's own sign-up.
+   key and set it as `STATXD_CRON_KEY` (and in `supabase/cron.sql`). Then the
+   webhooks below.
+
+### Environment variables
+
+| What | Variables |
+| --- | --- |
+| Always | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` (the site's address, for links, webhooks and Stripe), `DEMO_PASSWORD`, `SETUP_CODE` (kept here so it can be found; the database checks its hash) |
+| Scheduled jobs | `STATXD_CRON_KEY` from `/admin` (or `CRON_SECRET` if Vercel Cron calls the jobs) |
+| Payroll | `PAYROLL_ENCRYPTION_KEY` (32+ random characters; keep a copy, since stored SSNs and accounts can't be read without it); `CHECK_API_KEY`, `CHECK_ENV` (`production`, else sandbox) |
+| AIDE | `ANTHROPIC_API_KEY`; `AIDE_MODEL` (default `claude-sonnet-5-5`); `VOICE_MODEL` for the phone receptionist (default `claude-haiku-5-5`) |
+| The scribe | `DEEPGRAM_API_KEY`; `DEEPGRAM_MODEL` (default `nova-3-medical`) |
+| Texts and email | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `RESEND_API_KEY`, `RESEND_FROM` |
+| Cards | `STRIPE_SECRET_KEY` (StatXD's own Stripe account, with Connect on) |
+| QuickBooks | `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_TOKEN_KEY` (seals the tokens), `QBO_ENV` (`sandbox`, else production) |
+| Clinic connections | `STEDI_API_KEY`; `DOSESPOT_ENV` (`production`, else staging); `DAILY_API_KEY` and `DAILY_DOMAIN` (the domain is read at build time, for the video page's camera permission) |
+
+### Scheduled jobs
+
+`supabase/cron.sql` calls these with the sending key: `/api/cron/outbox`
+every five minutes (texts, collections reminders, and tidying away scribe
+transcripts nobody finished), `/api/cron/autopay` each morning (renewals and
+card-on-file charges), `/api/cron/clearinghouse` each morning (insurers'
+payment files). The demos reset nightly and catch up every ten minutes.
+
+### Webhooks
+
+- **Stripe**, listening to events on connected accounts, at
+  `/api/stripe/webhook`: `checkout.session.completed` (bills, pay links and gift
+  cards), `checkout.session.async_payment_succeeded`, `setup_intent.succeeded`,
+  `payment_method.attached`, `payment_method.updated`,
+  `payment_method.automatically_updated`, `payment_intent.succeeded`,
+  `payment_intent.payment_failed`, `payment_intent.canceled`. Paste its signing
+  secret on `/admin`; the database checks every event's signature.
+- **Check**, at `/api/check/webhook`.
+- **Twilio**: each business's owner connects their number from the inbox, which
+  shows the three addresses to paste (incoming texts, incoming calls, call
+  status).
+- **QuickBooks**: add `/api/qbo/callback` as the app's redirect address.
+
+### Backups
+
+Supabase takes daily backups; turn on point-in-time recovery for any project
+holding real patient data. Each week, also keep a logical dump
+(`supabase db dump`) in encrypted storage outside Supabase. Each quarter,
+restore the latest into a scratch project, open a chart and a claim, and record
+the test in the HIPAA checklist. A business's owner can also download all of
+its data from Settings.
