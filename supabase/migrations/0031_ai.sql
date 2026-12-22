@@ -40,7 +40,8 @@ begin
     from public.appointments where workspace_id = p_ws and starts_at > t0 - interval '126 days' and starts_at <= t0 - interval '14 days';
   if n >= 4 and m > 0 and n::numeric / m > greatest(was * 2, 0.08) then
     out := out || jsonb_build_object('kind', 'no_shows', 'title', 'More people are missing appointments',
-      'detail', n || ' of ' || m || ' booked in the last two weeks didn''t come, ' || round(100.0 * n / m) || '% against about ' || round(100 * was) || '% before.', 'link', 'schedule');
+      'detail', n || ' of ' || m || ' booked in the last two weeks didn''t come, ' || round(100.0 * n / m) || '%, against '
+                || case when round(100 * was) = 0 then 'almost none' else 'about ' || round(100 * was) || '%' end || ' before.', 'link', 'schedule');
   end if;
 
   -- Write-offs: the last month against a usual month.
@@ -59,7 +60,8 @@ begin
       from public.claims where workspace_id = p_ws and adjudicated_at > t0 - interval '120 days' and adjudicated_at <= t0 - interval '30 days';
     if n >= 3 and m > 0 and n::numeric / m > greatest(was * 1.5, 0.05) then
       out := out || jsonb_build_object('kind', 'denials', 'title', 'More claims are being denied',
-        'detail', n || ' of ' || m || ' claims decided in the last 30 days were denied, ' || round(100.0 * n / m) || '% against about ' || round(100 * was) || '% before.', 'link', 'claims');
+        'detail', n || ' of ' || m || ' claims decided in the last 30 days were denied, ' || round(100.0 * n / m) || '%, against '
+                  || case when round(100 * was) = 0 then 'almost none' else 'about ' || round(100 * was) || '%' end || ' before.', 'link', 'claims');
     end if;
   end if;
 
