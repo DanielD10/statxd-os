@@ -1,9 +1,11 @@
 # StatXD OS
 
+Created by Daniel Duran, founder of StatXD.
+
 One system a small business runs on: the front desk, the schedule, records,
 inventory, billing, payroll, the books, one inbox, an AI assistant and its own
-public page. Built by StatXD for nine kinds of business on one shared core, so
-nothing has to be wired between separate products:
+public page. Built for nine kinds of business on one shared core, so nothing
+has to be wired between separate products:
 
 - **Clinics**: charts with SOAP notes that lock when signed, refills, allergies,
   medications, problems, vitals, vaccines given from inventory lots, labs,
@@ -445,3 +447,8 @@ holding real patient data. Each week, also keep a logical dump
 restore the latest into a scratch project, open a chart and a claim, and record
 the test in the HIPAA checklist. A business's owner can also download all of
 its data from Settings.
+
+## Ownership
+
+StatXD OS was created by Daniel Duran. Copyright © 2026 Daniel Duran. All
+rights reserved; see `LICENSE`.

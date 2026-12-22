@@ -2,6 +2,9 @@
   "name": "statxd-os",
   "version": "0.1.0",
   "private": true,
+  "description": "StatXD OS: one system a small business runs on.",
+  "author": "Daniel Duran (https://github.com/DanielD10)",
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
