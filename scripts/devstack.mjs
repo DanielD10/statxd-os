@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import QRCode from "qrcode";
 
 const PORT = Number(process.env.PORT ?? 54321);
 const SECRET = "local-dev-only-secret";
@@ -221,15 +222,47 @@ function verify(token) {
   return claims.exp * 1000 > Date.now() ? claims : null;
 }
 const refresh = new Map();
-async function session(userId) {
+async function session(userId, aal = "aal1") {
   const [u] = await q("select id, email, created_at from auth.users where id = $1", [userId]);
   const now = Math.floor(Date.now() / 1000);
-  const access_token = sign({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated", iat: now, exp: now + 3600, session_id: crypto.randomUUID(), aal: "aal1" });
+  const amr = [{ method: "password", timestamp: now }, ...(aal === "aal2" ? [{ method: "totp", timestamp: now }] : [])];
+  const access_token = sign({ sub: u.id, email: u.email, role: "authenticated", aud: "authenticated", iat: now, exp: now + 3600, session_id: crypto.randomUUID(), aal, amr });
   const refresh_token = crypto.randomBytes(16).toString("hex");
-  refresh.set(refresh_token, u.id);
-  return { access_token, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, refresh_token, user: userJson(u) };
+  refresh.set(refresh_token, { id: u.id, aal });
+  return { access_token, token_type: "bearer", expires_in: 3600, expires_at: now + 3600, refresh_token, user: await userJson(u) };
 }
-const userJson = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, identities: [], created_at: u.created_at, updated_at: u.created_at });
+const userJson = async (u) => ({
+  id: u.id,
+  aud: "authenticated",
+  role: "authenticated",
+  email: u.email,
+  app_metadata: { provider: "email", providers: ["email"] },
+  user_metadata: {},
+  identities: [],
+  factors: await q("select id, friendly_name, factor_type, status, created_at, updated_at from auth.mfa_factors where user_id = $1 order by created_at", [u.id]),
+  created_at: u.created_at,
+  updated_at: u.created_at,
+});
+
+/* Two-step sign-in, the way Supabase Auth does it: TOTP (RFC 6238), 30-second steps, 6 digits. */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const b32 = (buf) => {
+  let bits = "";
+  for (const b of buf) bits += b.toString(2).padStart(8, "0");
+  return bits.match(/.{1,5}/g).map((c) => B32[parseInt(c.padEnd(5, "0"), 2)]).join("");
+};
+const unb32 = (s) => {
+  const bits = [...s.replace(/=+$/, "").toUpperCase()].map((c) => B32.indexOf(c).toString(2).padStart(5, "0")).join("");
+  return Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+};
+function totp(secret, step) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const h = crypto.createHmac("sha1", unb32(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1000000)).padStart(6, "0");
+}
+const challenges = new Map();
 
 /* ─────────── one request at a time, in a transaction, as the caller ─────────── */
 
@@ -377,10 +410,46 @@ async function auth(req, url, body) {
       return { status: 200, data: await session(u.id) };
     }
     if (grant === "refresh_token") {
-      const id = refresh.get(body.refresh_token);
-      if (!id) throw httpError(400, "refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
+      const r = refresh.get(body.refresh_token);
+      if (!r) throw httpError(400, "refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found");
       refresh.delete(body.refresh_token);
-      return { status: 200, data: await session(id) };
+      return { status: 200, data: await session(r.id, r.aal) };
+    }
+  }
+  const f = path.match(/^\/factors(?:\/([0-9a-f-]{36})(?:\/(challenge|verify))?)?$/);
+  if (f) {
+    const claims = verify((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+    if (!claims) throw httpError(401, "bad_jwt", "invalid JWT");
+    const [id, step] = [f[1], f[2]];
+    if (!id && req.method === "POST") {
+      const secret = b32(crypto.randomBytes(20));
+      const [u] = await q("select email from auth.users where id = $1", [claims.sub]);
+      const uri = `otpauth://totp/${encodeURIComponent(body?.issuer || "StatXD OS")}:${encodeURIComponent(u.email)}?secret=${secret}&issuer=${encodeURIComponent(body?.issuer || "StatXD OS")}`;
+      const [row] = await q("insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret) values (gen_random_uuid(), $1, $2, 'totp', 'unverified', $3) returning id",
+        [claims.sub, body?.friendly_name ?? null, secret]);
+      const qr_code = await QRCode.toString(uri, { type: "svg", margin: 1 });
+      return { status: 200, data: { id: row.id, type: "totp", friendly_name: body?.friendly_name ?? "", totp: { qr_code, secret, uri } } };
+    }
+    const [factor] = await q("select * from auth.mfa_factors where id = $1 and user_id = $2", [id, claims.sub]);
+    if (!factor) throw httpError(404, "mfa_factor_not_found", "Factor not found");
+    if (step === "challenge") {
+      const cid = crypto.randomUUID();
+      challenges.set(cid, { factor: id, at: Date.now() });
+      return { status: 200, data: { id: cid, type: "totp", expires_at: Math.floor(Date.now() / 1000) + 300 } };
+    }
+    if (step === "verify") {
+      const ch = challenges.get(body?.challenge_id);
+      if (!ch || ch.factor !== id || Date.now() - ch.at > 300000) throw httpError(422, "mfa_challenge_expired", "MFA challenge has expired, verify against another challenge or create a new challenge.");
+      const now = Math.floor(Date.now() / 30000);
+      if (![now - 1, now, now + 1].some((t) => totp(factor.secret, t) === String(body?.code ?? ""))) throw httpError(422, "mfa_verification_failed", "Invalid TOTP code entered");
+      challenges.delete(body.challenge_id);
+      await q("update auth.mfa_factors set status = 'verified', updated_at = now() where id = $1", [id]);
+      return { status: 200, data: await session(claims.sub, "aal2") };
+    }
+    if (req.method === "DELETE") {
+      if (factor.status === "verified" && claims.aal !== "aal2") throw httpError(422, "insufficient_aal", "AAL2 required to unenroll verified factor");
+      await q("delete from auth.mfa_factors where id = $1", [id]);
+      return { status: 200, data: { id } };
     }
   }
   if (path === "/user") {
@@ -388,7 +457,7 @@ async function auth(req, url, body) {
     if (!claims) throw httpError(401, "bad_jwt", "invalid JWT");
     const [u] = await q("select id, email, created_at from auth.users where id = $1", [claims.sub]);
     if (!u) throw httpError(404, "user_not_found", "User from sub claim in JWT does not exist");
-    return { status: 200, data: userJson(u) };
+    return { status: 200, data: await userJson(u) };
   }
   if (path === "/logout") return { status: 204, data: null };
   throw httpError(404, "not_found", `No auth route ${path}`);

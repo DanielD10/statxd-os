@@ -24,6 +24,8 @@ create table auth.users (instance_id uuid, id uuid primary key, aud text, role t
   confirmation_token text, recovery_token text, email_change_token_new text, email_change text);
 create table auth.identities (id uuid primary key, user_id uuid references auth.users (id) on delete cascade, provider_id text,
   identity_data jsonb, provider text, last_sign_in_at timestamptz, created_at timestamptz, updated_at timestamptz);
+create table auth.mfa_factors (id uuid primary key, user_id uuid not null references auth.users (id) on delete cascade, friendly_name text, factor_type text not null,
+  status text not null, secret text, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to anon, authenticated; grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
@@ -44,6 +46,16 @@ async function as<T>(user: string | null, fn: () => Promise<T>): Promise<T> {
   } finally {
     await db.exec("reset role");
     await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
+  }
+}
+
+/** As a signed-in user whose session has (or hasn't) done the second step of signing in. */
+async function asAal<T>(user: string, aal: "aal1" | "aal2", fn: () => Promise<T>): Promise<T> {
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: user, role: "authenticated", aal })]);
+  try {
+    return await as(user, fn);
+  } finally {
+    await db.query("select set_config('request.jwt.claims', '', false)");
   }
 }
 
@@ -850,12 +862,15 @@ describe("getting people in", () => {
     const owner = (await one("select user_id from public.members m join public.workspaces w on w.id = m.workspace_id where w.slug = 'fellows-massage'")).user_id as string;
     const ws = (await one("select id from public.workspaces where slug = 'fellows-massage'")).id as string;
     await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/7 left/);
+    // Two-step sign-in has to be required before its checklist item can be ticked.
+    await expect(as(owner, () => q("select public.set_compliance($1, 'mfa', true)", [ws]))).rejects.toThrow(/Require two-step sign-in/);
+    await q("update public.workspaces set require_mfa = true where id = $1", [ws]);
     for (const k of ["baa_database", "baa_hosting", "baa_vendors", "mfa", "risk_assessment", "policies", "backups"])
-      await as(owner, () => q("select public.set_compliance($1, $2, true)", [ws, k]));
-    await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements/);
+      await asAal(owner, "aal2", () => q("select public.set_compliance($1, $2, true)", [ws, k]));
+    await expect(asAal(owner, "aal2", () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements/);
     await q("update public.vendor_agreements set status = 'signed', signed_on = current_date where vendor in ('supabase', 'vercel')");
-    await as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
-    await as(owner, () => q("select public.set_compliance($1, 'mfa', false)", [ws]));
+    await asAal(owner, "aal2", () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
+    await asAal(owner, "aal2", () => q("select public.set_compliance($1, 'mfa', false)", [ws]));
     expect((await one("select phi_enabled from public.workspaces where id = $1", [ws])).phi_enabled).toBe(false);
     await expect(as(demo.clinic.user, () => q("select public.set_compliance($1, 'mfa', true)", [ws]))).rejects.toThrow(/Only the owner/);
   });
@@ -1485,6 +1500,43 @@ describe("the phone receptionist", () => {
   });
 });
 
+describe("sign-in security", () => {
+  it("lets an owner require two-step sign-in only after using it, and then the database enforces it", async () => {
+    const owner = (await one("select app.create_auth_user('mfa@shop.example.com', 'mfa-pass-12345', 'Owner') id")).id as string;
+    const clerk = (await one("select app.create_auth_user('clerk@shop.example.com', 'clerk-pass-1234', 'Clerk') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Locked Shop', 'locked-shop', 'retail') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Owner'), ($1, $3, 'staff', 'Clerk')", [ws, owner, clerk]);
+    await q("insert into public.contacts (workspace_id, first_name) values ($1, 'Private')", [ws]);
+    await expect(asAal(owner, "aal1", () => q("select public.set_require_mfa($1, true)", [ws]))).rejects.toThrow(/for yourself first/);
+    await q("insert into auth.mfa_factors (id, user_id, factor_type, status) values (gen_random_uuid(), $1, 'totp', 'verified')", [owner]);
+    await expect(asAal(owner, "aal1", () => q("select public.set_require_mfa($1, true)", [ws]))).rejects.toThrow(/for yourself first/);
+    await expect(asAal(clerk, "aal2", () => q("select public.set_require_mfa($1, true)", [ws]))).rejects.toThrow(/Only the owner/);
+    await asAal(owner, "aal2", () => q("select public.set_require_mfa($1, true)", [ws]));
+    // With a password only, the business and everything in it is invisible, even to the owner.
+    expect(await asAal(owner, "aal1", () => q("select id from public.workspaces where id = $1", [ws]))).toEqual([]);
+    expect(await asAal(clerk, "aal1", () => q("select id from public.contacts where workspace_id = $1", [ws]))).toEqual([]);
+    expect((await asAal(clerk, "aal1", () => one("select public.mfa_gate('locked-shop') g"))).g).toEqual({ member: true, required: true, aal2: false });
+    // The second step done: back in.
+    expect((await asAal(clerk, "aal2", () => q("select id from public.contacts where workspace_id = $1", [ws]))).length).toBe(1);
+    // The owner sees who has it on.
+    const team = (await asAal(owner, "aal2", () => one("select public.mfa_members($1) m", [ws]))).m as { name: string; mfa: boolean }[];
+    expect(team.map((m) => [m.name, m.mfa])).toEqual([["Clerk", false], ["Owner", true]]);
+    // Someone who isn't a member learns nothing.
+    expect((await asAal(demo.clinic.user, "aal1", () => one("select public.mfa_gate('locked-shop') g"))).g).toMatchObject({ member: false });
+  });
+
+  it("keeps a clinic signing people out within 30 idle minutes, and logs a full export", async () => {
+    const { user, ws } = demo.clinic;
+    expect(await one("select idle_minutes from public.workspaces where id = $1", [ws])).toEqual({ idle_minutes: 15 });
+    await expect(as(user, () => q("select public.set_idle_minutes($1, 60)", [ws]))).rejects.toThrow(/30 idle minutes or fewer/);
+    await as(user, () => q("select public.set_idle_minutes($1, 10)", [ws]));
+    await as(user, () => q("select public.log_export($1)", [ws]));
+    expect((await one("select count(*)::int n from public.audit_log where workspace_id = $1 and table_name = 'export'", [ws])).n).toBe(1);
+    await expect(as(demo.restaurant.user, () => q("select public.log_export($1)", [ws]))).rejects.toThrow(/Only the owner/);
+    expect(Object.keys((await as(null, () => one("select public.status_ping() s"))).s as object).sort()).toEqual(["at", "outbox_waiting"]);
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");
@@ -1493,13 +1545,14 @@ describe("StatXD's business associate agreements", () => {
     const owner = (await one("select app.create_auth_user('dr@realclinic.example.com', 'real-pass-123', 'Dr') id")).id as string;
     const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Real Clinic', 'real-clinic', 'clinic') returning id")).id as string;
     await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'owner')", [ws, owner]);
-    for (const k of (await q("select unnest(app.compliance_keys()) k")).map((r) => r.k)) await as(owner, () => q("select public.set_compliance($1, $2, true)", [ws, k]));
-    await expect(as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements with its database and hosting/);
+    await q("update public.workspaces set require_mfa = true where id = $1", [ws]);
+    for (const k of (await q("select unnest(app.compliance_keys()) k")).map((r) => r.k)) await asAal(owner, "aal2", () => q("select public.set_compliance($1, $2, true)", [ws, k]));
+    await expect(asAal(owner, "aal2", () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]))).rejects.toThrow(/agreements with its database and hosting/);
     await expect(as(owner, () => q("select public.set_vendor_agreement('supabase', 'signed', current_date, '')"))).rejects.toThrow(/Only StatXD/);
     expect(await as(owner, () => q("select * from public.vendor_agreements"))).toEqual([]);
     await as(admin, () => q("select public.set_vendor_agreement('supabase', 'signed', current_date, 'Team + HIPAA add-on')"));
     await as(admin, () => q("select public.set_vendor_agreement('vercel', 'signed', current_date, '')"));
-    await as(owner, () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
+    await asAal(owner, "aal2", () => q("update public.workspaces set phi_enabled = true where id = $1", [ws]));
     expect((await as(owner, () => one("select public.baa_ready() r"))).r).toMatchObject({ database: true, hosting: true, ai: false, texting: false });
     // Taking an agreement back switches every clinic's real data off.
     await as(admin, () => q("select public.set_vendor_agreement('vercel', 'requested', null, 'renewing')"));

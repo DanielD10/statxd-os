@@ -5,8 +5,8 @@ import { ActionForm, Submit } from "@/components/forms";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next = "/" } = await searchParams;
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; idle?: string }> }) {
+  const { next = "/", idle } = await searchParams;
   return (
     <div className="auth">
       <div className="auth-card">
@@ -14,6 +14,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           StatXD <span>OS</span>
         </Link>
         <h1>Sign in</h1>
+        {idle ? <p className="notice">You were signed out after a while with no activity, to keep the screen private.</p> : null}
         <ActionForm action={signIn} reset={false}>
           <input type="hidden" name="next" value={next} />
           <label className="field">

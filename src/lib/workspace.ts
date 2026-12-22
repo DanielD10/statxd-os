@@ -26,7 +26,13 @@ export const loadWorkspace = cache(async (slug: string) => {
   if (!user) redirect(`/login?next=${encodeURIComponent(`/w/${slug}`)}`);
   const supabase = await supabaseServer();
   const { data: ws } = await supabase.from("workspaces").select("*").eq("slug", slug).maybeSingle();
-  if (!ws) notFound();
+  if (!ws) {
+    // A member of a business that requires two-step sign-in, signed in with a password only.
+    const { data: gate } = await supabase.rpc("mfa_gate", { p_slug: slug });
+    const g = gate as { member: boolean; required: boolean; aal2: boolean } | null;
+    if (g?.member && g.required && !g.aal2) redirect(`/verify?next=${encodeURIComponent(`/w/${slug}`)}`);
+    notFound();
+  }
   const { data: me } = await supabase.from("members").select("role, name").eq("workspace_id", ws.id).eq("user_id", user.id).maybeSingle();
   if (!me) notFound();
   return {

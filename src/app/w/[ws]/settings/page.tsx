@@ -7,6 +7,7 @@ import { OwnFields } from "@/components/own-fields";
 import { WritingSettings } from "@/components/writing-settings";
 import { AutoTextSettings, PaymentSettings } from "@/components/texts-settings";
 import { ReceptionistSettings } from "@/components/receptionist-settings";
+import { SecuritySettings } from "@/components/security-settings";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
@@ -350,6 +351,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
 
           <AutoTextSettings ctx={ctx} />
           <ReceptionistSettings ctx={ctx} />
+
+          <SecuritySettings ctx={ctx} />
 
           <PaymentSettings ctx={ctx} said={stripeSaid} />
 

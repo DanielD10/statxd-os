@@ -15,6 +15,9 @@ export async function signIn(fd: FormData): Promise<Result> {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.signInWithPassword({ email: text(fd, "email").toLowerCase(), password: String(fd.get("password") ?? "") });
     if (error) throw error;
+    // Anyone who set up two-step sign-in finishes it now, wherever they're going.
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2") return done("Now your code.", `/verify?next=${encodeURIComponent(safeNext(text(fd, "next")))}`);
     return done("Signed in.", safeNext(text(fd, "next")));
   } catch (e) {
     return fail(e);

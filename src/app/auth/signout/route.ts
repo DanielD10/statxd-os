@@ -6,5 +6,6 @@ import { supabaseServer } from "@/lib/supabase/server";
 export async function POST(request: NextRequest) {
   const supabase = await supabaseServer();
   await supabase.auth.signOut({ scope: "local" });
-  return NextResponse.redirect(new URL("/", request.url), 303);
+  const idle = request.nextUrl.searchParams.get("idle") === "1";
+  return NextResponse.redirect(new URL(idle ? "/login?idle=1" : "/", request.url), 303);
 }

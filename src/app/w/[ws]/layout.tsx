@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IdleSignOut } from "@/components/idle-signout";
 import { MobileMenu, Nav, type NavEntry } from "@/components/nav";
 import { can, ROLE_LABEL, SETTINGS, SHARED, TOP } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
@@ -29,6 +30,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
 
   return (
     <div className="app">
+      {ws.idle_minutes && !ws.is_demo ? <IdleSignOut minutes={ws.idle_minutes} /> : null}
       <aside className="rail">
         <Link href={base} className="rail-brand">
           <b>{ws.name}</b>

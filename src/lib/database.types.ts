@@ -4216,6 +4216,8 @@ export type Database = {
           is_demo: boolean;
           created_at: string;
           public_page: boolean;
+          require_mfa: boolean;
+          idle_minutes: number | null;
         };
         Insert: {
           id?: string;
@@ -4232,6 +4234,8 @@ export type Database = {
           is_demo?: boolean;
           created_at?: string;
           public_page?: boolean;
+          require_mfa?: boolean;
+          idle_minutes?: number | null;
         };
         Update: {
           id?: string;
@@ -4248,6 +4252,8 @@ export type Database = {
           is_demo?: boolean;
           created_at?: string;
           public_page?: boolean;
+          require_mfa?: boolean;
+          idle_minutes?: number | null;
         };
         Relationships: [
         ];
@@ -4316,8 +4322,11 @@ export type Database = {
       issue_to_job: { Args: { p_job: string; p_item: string; p_qty: number }; Returns: undefined };
       journal_delete: { Args: { p_entry: string }; Returns: undefined };
       journal_save: { Args: { p_ws: string; p_date: string; p_memo: string; p_lines: Json; p_id?: string }; Returns: string };
+      log_export: { Args: { p_ws: string }; Returns: undefined };
       log_readings: { Args: { p_ws: string; p_day: string; p_rows: Json }; Returns: number };
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
+      mfa_gate: { Args: { p_slug: string }; Returns: Json };
+      mfa_members: { Args: { p_ws: string }; Returns: Json };
       money_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       my_pay: { Args: { p_ws: string }; Returns: Json };
       my_workspaces: { Args: never; Returns: Json };
@@ -4344,9 +4353,12 @@ export type Database = {
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
+      set_idle_minutes: { Args: { p_ws: string; p_minutes: number }; Returns: undefined };
+      set_require_mfa: { Args: { p_ws: string; p_on: boolean }; Returns: undefined };
       set_stripe_webhook_secret: { Args: { p_secret: string }; Returns: undefined };
       set_vendor_agreement: { Args: { p_vendor: string; p_status: string; p_signed_on: string; p_note: string }; Returns: undefined };
       setup_open: { Args: never; Returns: boolean };
+      status_ping: { Args: never; Returns: Json };
       storefront: { Args: { p_slug: string }; Returns: Json };
       stripe_event: { Args: { p_body: string; p_signature: string }; Returns: string };
       stripe_ready: { Args: never; Returns: boolean };

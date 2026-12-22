@@ -3802,3 +3802,36 @@ fieldset[disabled] .import-drop {
   display: grid;
   gap: 10px;
 }
+
+/* ─────────────── sign-in security ─────────────── */
+
+.auth-card.wide {
+  width: min(560px, 100%);
+}
+
+.totp-qr {
+  display: block;
+  margin: 10px 0 6px;
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 6px;
+}
+
+.totp-secret {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+
+.totp-setup .plain-list {
+  gap: 14px;
+}
+
+.notice.bad {
+  border-left-color: var(--danger);
+}
+
+.plain-list.numbered {
+  list-style: decimal;
+}
