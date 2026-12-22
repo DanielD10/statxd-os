@@ -11,7 +11,7 @@ const LEAD: Role[] = ["owner", "manager"];
 const BOOKS: Role[] = ["owner", "manager", "billing"];
 
 /** The rooms a business can have. */
-export type Cap = "schedule" | "jobs" | "orders" | "members" | "clinical" | "production" | "field";
+export type Cap = "schedule" | "jobs" | "orders" | "members" | "clinical" | "production" | "field" | "gifts";
 
 type Config = {
   label: string;
@@ -60,7 +60,7 @@ export const INDUSTRY: Record<Industry, Config> = {
     person: "customer",
     billing: "Sales",
     stock: "Inventory",
-    caps: ["orders"],
+    caps: ["orders", "gifts"],
     nav: [
       { href: "", label: "Today" },
       { href: "orders", label: "Orders" },
@@ -68,6 +68,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "inventory", label: "Inventory" },
       { href: "people", label: "Customers" },
       { href: "billing", label: "Sales", roles: MONEY },
+      { href: "gift-cards", label: "Gift cards", roles: MONEY },
       { href: "money", label: "Money", roles: BOOKS },
       { href: "books", label: "Books", roles: BOOKS },
       { href: "team", label: "Team" },
@@ -100,7 +101,7 @@ export const INDUSTRY: Record<Industry, Config> = {
     person: "member",
     billing: "Billing",
     stock: "Inventory",
-    caps: ["schedule", "members"],
+    caps: ["schedule", "members", "gifts"],
     nav: [
       { href: "", label: "Today" },
       { href: "check-in", label: "Check-in" },
@@ -109,6 +110,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "memberships", label: "Plans" },
       { href: "inventory", label: "Inventory" },
       { href: "billing", label: "Billing", roles: MONEY },
+      { href: "gift-cards", label: "Gift cards", roles: MONEY },
       { href: "collections", label: "Collections", roles: MONEY },
       { href: "money", label: "Money", roles: BOOKS },
       { href: "books", label: "Books", roles: BOOKS },
@@ -121,13 +123,15 @@ export const INDUSTRY: Record<Industry, Config> = {
     person: "client",
     billing: "Sales",
     stock: "Products",
-    caps: ["schedule"],
+    caps: ["schedule", "members", "gifts"],
     nav: [
       { href: "", label: "Today" },
       { href: "schedule", label: "Schedule" },
       { href: "people", label: "Clients" },
+      { href: "memberships", label: "Packages" },
       { href: "inventory", label: "Products" },
       { href: "billing", label: "Sales", roles: MONEY },
+      { href: "gift-cards", label: "Gift cards", roles: MONEY },
       { href: "collections", label: "Collections", roles: MONEY },
       { href: "money", label: "Money", roles: BOOKS },
       { href: "books", label: "Books", roles: BOOKS },

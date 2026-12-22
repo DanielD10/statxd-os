@@ -13,6 +13,7 @@ import { REQUEST_STATUS } from "@/lib/forms";
 import { ScheduleEditor } from "@/components/schedule-editor";
 import { DUE_LABEL } from "@/components/job-contract";
 import { setSchedule } from "@/lib/act/jobs";
+import { spendGiftCard } from "@/lib/act/desk";
 import { stripeTestMode } from "@/lib/stripe";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
@@ -315,7 +316,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
                 {(payments ?? []).map((p) => (
                   <li key={p.id}>
                     <span>
-                      {p.method === "write_off" ? "Written off" : p.ref ? (p.note?.replace(/, more than the balance$/, "") || "Paid online") : p.method[0].toUpperCase() + p.method.slice(1)}
+                      {p.method === "write_off"
+                        ? "Written off"
+                        : p.method === "gift_card"
+                          ? p.note || "Gift card"
+                          : p.ref
+                            ? p.note?.replace(/, more than the balance$/, "") || "Paid online"
+                            : p.method[0].toUpperCase() + p.method.slice(1)}
                       <span className="sub">
                         {when(p.received_at, ws.timezone)}
                         {p.method === "write_off" && p.note ? `. ${p.note}` : ""}
@@ -348,6 +355,22 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
                     <Submit busy="Recording…">Record payment</Submit>
                   </div>
                 </ActionForm>
+              ) : null}
+              {has(ws.industry, "gifts") && inv.status === "open" && owed > 0.004 && !(lines ?? []).some((l) => l.kind === "gift_card") ? (
+                <details className="fold" style={{ marginTop: 12 }}>
+                  <summary>Pay with a gift card</summary>
+                  <ActionForm action={spendGiftCard.bind(null, slug, id)} className="form tight">
+                    <label className="field">
+                      Code on the card
+                      <input name="code" autoComplete="off" placeholder="ABCD-EFGH-JKMN" required />
+                    </label>
+                    <div className="form-foot">
+                      <Submit className="btn small" busy="Applying…">
+                        Use it
+                      </Submit>
+                    </div>
+                  </ActionForm>
+                </details>
               ) : null}
             </section>
           ) : (

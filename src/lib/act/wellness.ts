@@ -79,6 +79,7 @@ export async function addPlan(slug: string, fd: FormData): Promise<Result> {
         price: number(fd, "price"),
         period,
         visits: period === "pack" ? number(fd, "visits") : null,
+        service_ids: fd.getAll("service").map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)),
       }),
     );
     return "Plan added.";

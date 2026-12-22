@@ -42,7 +42,7 @@ export async function TodayContractor({ ctx }: { ctx: Ctx }) {
       .eq("kind", "estimate")
       .eq("status", "open")
       .order("issued_on"),
-    supabase.from("payments").select("amount").eq("workspace_id", ws.id).neq("method", "write_off").gte("received_at", dayBounds(monthStart, ws.timezone).start.toISOString()),
+    supabase.from("payments").select("amount").eq("workspace_id", ws.id).not("method", "in", "(write_off,gift_card)").gte("received_at", dayBounds(monthStart, ws.timezone).start.toISOString()),
   ]);
   const all = jobs ?? [];
   const by = (k: string) => all.filter((j) => j.stage === k);

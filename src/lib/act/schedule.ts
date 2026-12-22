@@ -45,6 +45,11 @@ export async function finishAppt(slug: string, id: string) {
   return run(slug, async ({ supabase }) => {
     const { data, error } = await supabase.rpc("complete_appointment", { p_appt: id });
     if (error) throw error;
-    return done(data ? "Done and billed." : "Done. Nothing to collect today.");
+    if (data) return done("Done and billed.");
+    // Paid by a package or a membership: say which, and what's left on it.
+    const { data: a } = await supabase.from("appointments").select("membership:memberships(visits_left, plan:membership_plans(name))").eq("id", id).maybeSingle();
+    const m = a?.membership;
+    if (m?.plan) return done(`Done. Paid by their ${m.plan.name}${m.visits_left != null ? `: ${m.visits_left} left` : ""}.`);
+    return done("Done. Nothing to collect today.");
   });
 }

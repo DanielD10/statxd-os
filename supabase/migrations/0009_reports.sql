@@ -18,7 +18,7 @@ begin
   with
   pay as (
     select p.method, sum(p.amount) as amount, count(*) as n from public.payments p
-     where p.workspace_id = p_ws and p.received_at >= t0 and p.received_at < t1 and p.method <> 'write_off' group by p.method),
+     where p.workspace_id = p_ws and p.received_at >= t0 and p.received_at < t1 and p.method not in ('write_off', 'gift_card') group by p.method),
   -- Written off: settled without money coming in.
   wo as (
     select coalesce(sum(p.amount), 0) as amount, count(*) as n from public.payments p
@@ -80,7 +80,7 @@ begin
       union all
       select coalesce(nullif(j.kind, ''), 'Other'), count(distinct j.id), sum(p.amount) from public.payments p
         join public.invoices i on i.id = p.invoice_id join public.jobs j on j.id = i.job_id
-       where p.workspace_id = p_ws and w.industry in ('contractor', 'auto', 'home_services') and p.method <> 'write_off' and p.received_at >= t0 and p.received_at < t1 group by 1
+       where p.workspace_id = p_ws and w.industry in ('contractor', 'auto', 'home_services') and p.method not in ('write_off', 'gift_card') and p.received_at >= t0 and p.received_at < t1 group by 1
       union all
       -- A shop: what sold, from its sales.
       select l.description, sum(l.qty), sum(l.qty * l.unit_price) from public.invoice_lines l join public.invoices i on i.id = l.invoice_id

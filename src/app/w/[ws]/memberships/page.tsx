@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { addPlan, renew, setMembership } from "@/lib/act/wellness";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { addDays, fullName, money, moneyRound, shortDate } from "@/lib/format";
+import { has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 
-export const metadata: Metadata = { title: "Plans" };
+export const metadata: Metadata = { title: "Plans and packages" };
 
 const PER: Record<string, string> = { month: "a month", year: "a year", pack: "per pack" };
 
@@ -14,9 +15,10 @@ export default async function Memberships({ params }: { params: Promise<{ ws: st
   const { ws: slug } = await params;
   const ctx = await loadWorkspace(slug);
   const { supabase, ws, base, today } = ctx;
-  if (ws.industry !== "wellness") redirect(base);
+  if (!has(ws.industry, "members")) redirect(base);
+  const salon = ws.industry === "salon";
 
-  const [{ data: plans }, { data: members }] = await Promise.all([
+  const [{ data: plans }, { data: members }, { data: services }] = await Promise.all([
     supabase.from("membership_plans").select("*").eq("workspace_id", ws.id).order("price"),
     supabase
       .from("memberships")
@@ -24,7 +26,9 @@ export default async function Memberships({ params }: { params: Promise<{ ws: st
       .eq("workspace_id", ws.id)
       .neq("status", "cancelled")
       .order("renews_on", { nullsFirst: false }),
+    supabase.from("services").select("id, name").eq("workspace_id", ws.id).eq("active", true).order("name"),
   ]);
+  const svcName = new Map((services ?? []).map((x) => [x.id, x.name]));
   const all = members ?? [];
   const active = all.filter((m) => m.status === "active");
   const monthly = active.reduce((s, m) => {
@@ -37,9 +41,9 @@ export default async function Memberships({ params }: { params: Promise<{ ws: st
     <>
       <div className="head">
         <div>
-          <h1>Plans and members</h1>
+          <h1>{salon ? "Packages and memberships" : "Plans and members"}</h1>
           <p className="lede">
-            {active.length} active members, about {moneyRound(monthly)} a month in recurring plans. {due.length ? `${due.length} renew within a week or are past due.` : ""}
+            {active.length} active {salon ? "clients on a plan" : "members"}, about {moneyRound(monthly)} a month in recurring plans. {due.length ? `${due.length} renew within a week or are past due.` : ""}
           </p>
         </div>
       </div>
@@ -56,9 +60,14 @@ export default async function Memberships({ params }: { params: Promise<{ ws: st
                     <h2>{p.name}</h2>
                     <span className="aside">
                       {money(p.price)} {PER[p.period]}
-                      {p.visits ? `, ${p.visits} visits` : ""}. {list.length} on it.
+                      {p.visits ? `, ${p.visits} ${p.service_ids?.length ? "sessions" : "visits"}` : ""}. {list.length} on it.
                     </span>
                   </div>
+                  {p.service_ids?.length ? (
+                    <p className="small quiet" style={{ margin: "0 0 6px" }}>
+                      Pays for {p.service_ids.map((x: string) => svcName.get(x)).filter(Boolean).join(", ")}: finishing one of those takes {p.visits ? "a session off" : "nothing off, and sends no bill"}.
+                    </p>
+                  ) : null}
                   <ul className="lines">
                     {list.map((m) => {
                       const late = m.renews_on && m.renews_on < today;
@@ -127,9 +136,20 @@ export default async function Memberships({ params }: { params: Promise<{ ws: st
                 </label>
               </div>
               <label className="field">
-                Visits in a pack
+                {salon ? "Sessions in a package" : "Visits in a pack"}
                 <input name="visits" type="number" min="1" placeholder="Only for packs" />
               </label>
+              {services?.length ? (
+                <fieldset className="plan-services">
+                  <legend>Pays for these services</legend>
+                  {services.map((x) => (
+                    <label key={x.id} className="check">
+                      <input type="checkbox" name="service" value={x.id} /> {x.name}
+                    </label>
+                  ))}
+                  <span className="hint">Leave them all off for a plan that gets someone in the door.</span>
+                </fieldset>
+              ) : null}
               <div className="form-foot">
                 <Submit>Add plan</Submit>
               </div>

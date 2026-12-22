@@ -1876,6 +1876,128 @@ describe("payroll taxes filed through Check", () => {
   });
 });
 
+describe("gyms and salons: the check-in kiosk, packages and gift cards", () => {
+  const gym = () => demo.wellness;
+
+  it("checks members in at a tablet by phone or code, saying only their first name and plan", async () => {
+    await expect(as(null, () => q("select public.kiosk_add($1, 'Door')", [gym().ws]))).rejects.toThrow();
+    const key = (await as(gym().user, () => one("select public.kiosk_add($1, 'Front door') k", [gym().ws]))).k as string;
+    expect(key).toMatch(/^[A-Za-z0-9_-]{48}$/);
+    await expect(as(gym().user, () => q("select key_hash from public.kiosks"))).rejects.toThrow(/permission denied/);
+    const view = (await as(null, () => one("select public.kiosk_view($1) v", [key]))).v as Row;
+    expect(view).toMatchObject({ business: expect.any(String), label: "Front door", demo: true, sample: expect.stringMatching(/^\d{10}$/) });
+    const sample = view.sample as string;
+    const member = await one("select id, first_name from public.contacts where workspace_id = $1 and phone = $2", [gym().ws, sample]);
+    const r = (await as(null, () => one("select public.kiosk_check_in($1, $2, '', null) r", [key, sample]))).r as Row;
+    expect(r).toMatchObject({ ok: true, first_name: member.first_name });
+    expect(Object.keys(r).sort()).toEqual(["first_name", "ok", "plan", "visits_left"]);
+    const again = (await as(null, () => one("select public.kiosk_check_in($1, $2, '', null) r", [key, sample]))).r as Row;
+    expect(again).toMatchObject({ ok: false, reason: expect.stringMatching(/Already checked in/) });
+    // By the code on their page.
+    const other = await one(
+      `select c.id from public.contacts c join public.memberships ms on ms.contact_id = c.id join public.membership_plans p on p.id = ms.plan_id
+        where c.workspace_id = $1 and ms.status = 'active' and cardinality(p.service_ids) = 0 and (ms.renews_on is null or ms.renews_on >= current_date)
+          and coalesce(ms.visits_left, 1) > 0 and c.id <> $2
+          and not exists (select 1 from public.check_ins ci where ci.contact_id = c.id and ci.at > now() - interval '2 hours') limit 1`,
+      [gym().ws, member.id],
+    );
+    const token = (await as(gym().user, () => one("select public.portal_link($1, $2) t", [gym().ws, other.id]))).t as string;
+    const code = (await as(null, () => one("select public.portal_checkin_code($1) c", [token]))).c as string;
+    expect(code).toMatch(/^[A-Z2-9]{10}$/);
+    expect((await as(null, () => one("select public.portal_checkin_code($1) c", [token]))).c).toBe(code);
+    expect(((await as(null, () => one("select public.kiosk_check_in($1, '', $2, null) r", [key, code.toLowerCase()]))).r as Row).ok).toBe(true);
+    // A family on one number picks who's checking in.
+    const fam = await q("select id from public.contacts where workspace_id = $1 and id not in ($2, $3) order by created_at desc limit 2", [gym().ws, member.id, other.id]);
+    await q("update public.contacts set phone = '2105559898' where id = any($1)", [fam.map((f) => f.id)]);
+    const pick = (await as(null, () => one("select public.kiosk_check_in($1, '(210) 555-9898', '', null) r", [key]))).r as Row;
+    expect((pick.pick as Row[]).length).toBe(2);
+    expect(String((pick.pick as Row[])[0].name)).toMatch(/^\S+ \S\.$/);
+    // Guessing numbers stops after a few misses.
+    for (let i = 0; i < 15; i++) await as(null, () => q("select public.kiosk_check_in($1, $2, '', null)", [key, `21055500${String(i).padStart(2, "0")}`]));
+    expect(((await as(null, () => one("select public.kiosk_check_in($1, $2, '', null) r", [key, sample]))).r as Row).reason).toMatch(/Too many tries/);
+    const kid = (await one("select id from public.kiosks where workspace_id = $1", [gym().ws])).id;
+    await as(gym().user, () => q("select public.kiosk_off($1)", [kid]));
+    expect((await as(null, () => one("select public.kiosk_view($1) v", [key]))).v).toBeNull();
+    await expect(as(null, () => q("select public.kiosk_check_in($1, $2, '', null)", [key, sample]))).rejects.toThrow(/isn't set up/);
+  });
+
+  it("lets a package pay for appointments, and keeps those plans from opening the door", async () => {
+    const pack = await one("select p.id, p.service_ids from public.membership_plans p where p.workspace_id = $1 and p.name = '5 massages, 60 min'", [gym().ws]);
+    const ms = await one("select ms.id, ms.contact_id, ms.visits_left from public.memberships ms where ms.plan_id = $1 and ms.visits_left > 0 order by ms.visits_left desc limit 1", [pack.id]);
+    const svc = (pack.service_ids as string[])[0];
+    const appt = await one(
+      `insert into public.appointments (workspace_id, contact_id, service_id, staff_id, starts_at, ends_at, price, title)
+       select $1, $2, $3, s.id, t.at, t.at + interval '60 minutes', 85, 'Massage' from public.staff s,
+              (select date_trunc('day', now()) + interval '70 days 9 hours' as at) t
+        where s.workspace_id = $1 and s.name like 'Nora%' returning id`,
+      [gym().ws, ms.contact_id, svc],
+    );
+    expect((await as(gym().user, () => one("select public.complete_appointment($1) i", [appt.id]))).i).toBeNull();
+    expect(await one("select status, invoice_id, membership_id from public.appointments where id = $1", [appt.id])).toEqual({ status: "completed", invoice_id: null, membership_id: ms.id });
+    expect((await one("select visits_left from public.memberships where id = $1", [ms.id])).visits_left).toBe(Number(ms.visits_left) - 1);
+    // Finishing it again doesn't take another.
+    await as(gym().user, () => q("select public.complete_appointment($1)", [appt.id]));
+    expect((await one("select visits_left from public.memberships where id = $1", [ms.id])).visits_left).toBe(Number(ms.visits_left) - 1);
+    // Someone with only a massage package can't check in at the door with it.
+    const only = (await one("insert into public.contacts (workspace_id, first_name, last_name) values ($1, 'Pack', 'Only') returning id", [gym().ws])).id;
+    await q("insert into public.memberships (workspace_id, contact_id, plan_id, status, visits_left) values ($1, $2, $3, 'active', 3)", [gym().ws, only, pack.id]);
+    expect(((await as(gym().user, () => one("select public.check_in($1) r", [only]))).r as Row).reason).toMatch(/No active membership/);
+  });
+
+  it("sells gift cards, spends them on bills, and keeps them on the books as owed until they're used", async () => {
+    const buyer = (await one("select id from public.contacts where workspace_id = $1 order by created_at limit 1", [gym().ws])).id;
+    const g = (await as(gym().user, () => one("select public.gift_card_sell($1, 80, $2, 'Ana', 'Enjoy') r", [gym().ws, buyer]))).r as Row;
+    expect(String(g.code)).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const bill = (await one("insert into public.invoices (workspace_id, kind, contact_id, status, tax_rate) values ($1, 'invoice', $2, 'open', 0) returning id", [gym().ws, buyer])).id;
+    await q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'service', 'Massage, 90 min', 1, 120)", [gym().ws, bill]);
+    await expect(as(gym().user, () => q("select public.gift_card_spend($1, $2)", [bill, g.code]))).rejects.toThrow(/isn't paid for yet/);
+    await as(gym().user, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 80, 'card')", [gym().ws, g.invoice_id]));
+    expect(await one("select status, balance from public.gift_cards where id = $1", [g.id])).toEqual({ status: "active", balance: "80.00" });
+    expect((await one("select body from public.outbox where dedupe = $1", [`gift:${g.id}`])).body).toMatch(new RegExp(`Code: ${g.code}`));
+    // Typed without dashes, in lower case.
+    const used = (await as(gym().user, () => one("select public.gift_card_spend($1, $2) r", [bill, String(g.code).replace(/-/g, "").toLowerCase()]))).r as Row;
+    expect(used).toMatchObject({ applied: 80, left: 0 });
+    expect(await one("select status, balance from public.gift_cards where id = $1", [g.id])).toEqual({ status: "used", balance: "0.00" });
+    expect(await one("select paid, status from public.invoices where id = $1", [bill])).toEqual({ paid: "80.00", status: "open" });
+    await expect(as(gym().user, () => q("select public.gift_card_spend($1, $2)", [bill, g.code]))).rejects.toThrow(/used up/);
+    await expect(as(gym().user, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 5, 'gift_card')", [gym().ws, bill]))).rejects.toThrow(/spent from the bill/);
+    expect((await one("select note from public.payments where invoice_id = $1 and method = 'gift_card'", [bill])).note).toBe(`Gift card ${g.code}`);
+    // A gift card can't pay for a gift card.
+    const g2 = (await as(gym().user, () => one("select public.gift_card_sell($1, 25, null, '', '') r", [gym().ws]))).r as Row;
+    const g3 = (await as(gym().user, () => one("select public.gift_card_sell($1, 30, null, '', '') r", [gym().ws]))).r as Row;
+    await as(gym().user, () => q("insert into public.payments (workspace_id, invoice_id, amount, method) values ($1, $2, 25, 'cash')", [gym().ws, g2.invoice_id]));
+    await expect(as(gym().user, () => q("select public.gift_card_spend($1, $2)", [g3.invoice_id, g2.code]))).rejects.toThrow(/can't buy another gift card/);
+    // Calling off one that wasn't paid voids its sale; one that was paid can't be.
+    await as(gym().user, () => q("select public.gift_card_void($1)", [g3.id]));
+    expect((await one("select status from public.invoices where id = $1", [g3.invoice_id])).status).toBe("void");
+    await expect(as(gym().user, () => q("select public.gift_card_void($1)", [g2.id]))).rejects.toThrow(/wasn't paid for/);
+    // The books: the sale is owed to the holder, and spending it pays the bill out of that.
+    const acct = (await one("select id from public.ledger_accounts where workspace_id = $1 and system_key = 'gift_cards'", [gym().ws]))?.id;
+    if (acct) {
+      const sale = await one("select sum(jl.credit) c from public.journal_lines jl join public.journal_entries je on je.id = jl.entry_id where je.source = 'invoice' and je.source_id = $1 and jl.account_id = $2", [g.invoice_id, acct]);
+      expect(Number(sale.c)).toBe(80);
+      const pay = await one("select sum(jl.debit) d from public.journal_lines jl join public.journal_entries je on je.id = jl.entry_id join public.payments p on p.id = je.source_id where p.invoice_id = $1 and p.method = 'gift_card' and jl.account_id = $2", [bill, acct]);
+      expect(Number(pay.d)).toBe(80);
+    }
+  });
+
+  it("sells a gift card online, and shows its code only once it's paid", async () => {
+    const slug = (await one("select slug from public.workspaces where id = $1", [gym().ws])).slug as string;
+    await expect(as(null, () => q("select public.gift_card_buy($1, $2)", [slug, { amount: "3", first_name: "Rae", last_name: "Lopez", phone: "2105551234" }]))).rejects.toThrow(/\$5 to \$2,000/);
+    await expect(as(null, () => q("select public.gift_card_buy($1, $2)", [slug, { amount: "50", first_name: "Rae", phone: "2105551234", website: "spam.example" }]))).rejects.toThrow(/didn't go through/);
+    const b = (await as(null, () => one("select public.gift_card_buy($1, $2) r", [slug, { amount: "50", first_name: "Rae", last_name: "Lopez", phone: "(210) 555-1234", to_name: "Mom" }]))).r as Row;
+    expect(b).toMatchObject({ amount: 50, demo: true });
+    expect((await as(null, () => one("select public.gift_card_bought($1, $2) r", [b.card, b.key]))).r).toMatchObject({ status: "pending", code: null });
+    expect((await as(null, () => one("select public.gift_card_bought($1, 'wrong') r", [b.card]))).r).toBeNull();
+    await as(null, () => q("select public.gift_card_demo_pay($1, $2)", [b.card, b.key]));
+    const done = (await as(null, () => one("select public.gift_card_bought($1, $2) r", [b.card, b.key]))).r as Row;
+    expect(done).toMatchObject({ status: "active", to_name: "Mom", code: expect.stringMatching(/^[A-Z2-9]{4}-/) });
+    await expect(as(null, () => q("select buy_key from public.gift_cards"))).rejects.toThrow(/permission denied/);
+    // The demo seeded a spread of cards.
+    expect((await q("select status from public.gift_cards where workspace_id = $1 and to_name in ('Sofia', 'Dad', 'Elena')", [gym().ws])).map((r) => r.status).sort()).toEqual(["active", "active", "used"]);
+  });
+});
+
 describe("oil and gas: the field app's readings and the RRC's Form PR", () => {
   const og = () => demo.oil_gas;
 

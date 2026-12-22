@@ -5238,3 +5238,228 @@ fieldset[disabled] .import-drop {
   gap: 10px;
   justify-items: start;
 }
+
+.mono-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+/* ─────────────── gift cards online ─────────────── */
+
+.front-gift {
+  margin: 22px 0 0;
+}
+
+.gift-form {
+  margin-top: 6px;
+}
+
+.gift-amounts {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.gift-amounts legend {
+  font-size: 14px;
+  font-weight: 560;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.gift-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gift-amount:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.gift-amount.other input[name="other"] {
+  width: 70px;
+  font-size: 16px;
+  padding: 4px 6px;
+}
+
+.honey {
+  position: absolute;
+  left: -9999px;
+}
+
+.gift-code {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 14px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────── the check-in kiosk ─────────────── */
+
+.kiosk {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 28px 24px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  background: var(--paper);
+}
+
+.kiosk header {
+  text-align: center;
+}
+
+.kiosk-biz {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.kiosk-demo {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.kiosk-pad,
+.kiosk-answer,
+.kiosk-scan {
+  align-self: center;
+  width: min(440px, 100%);
+  text-align: center;
+}
+
+.kiosk h1 {
+  font-size: 40px;
+  margin: 0 0 12px;
+}
+
+.kiosk-number {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 18px;
+  min-height: 44px;
+  color: var(--ink);
+}
+
+.kiosk-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.kiosk-keys button {
+  font: inherit;
+  font-size: 30px;
+  font-weight: 600;
+  min-height: 76px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.kiosk-keys button:active {
+  background: #e9edf3;
+}
+
+.kiosk-keys button.go {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+.kiosk-keys button:disabled {
+  opacity: 0.4;
+}
+
+.kiosk-scan-btn,
+.kiosk-back {
+  margin-top: 20px;
+  font: inherit;
+  font-size: 18px;
+  background: none;
+  border: 0;
+  color: var(--blue-ink);
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.kiosk-answer p {
+  font-size: 22px;
+}
+
+.kiosk-answer.ok h1 {
+  color: #1f5d3c;
+}
+
+.kiosk-picks {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.kiosk-pick {
+  font: inherit;
+  font-size: 24px;
+  min-height: 70px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.kiosk-video {
+  width: 100%;
+  border-radius: 12px;
+  background: #0f1720;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.kiosk-add {
+  margin-top: 10px;
+}
+
+.checkin-code .qr {
+  width: 180px;
+  height: 180px;
+}
+
+.checkin-code .qr svg {
+  width: 100%;
+  height: 100%;
+}
+
+.plan-services {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.plan-services legend {
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+  padding: 0;
+}

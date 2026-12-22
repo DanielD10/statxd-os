@@ -89,6 +89,12 @@ export default async function Storefront({ params }: { params: Promise<{ slug: s
         </p>
       )}
 
+      {["wellness", "salon", "restaurant"].includes(f.industry) ? (
+        <p className="front-gift">
+          <Link href={`/p/${slug}/gift`}>Buy a gift card</Link>
+        </p>
+      ) : null}
+
       <footer className="front-foot">
         <dl className="front-hours">
           {DAYS.map((d, i) => (

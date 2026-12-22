@@ -33,10 +33,10 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
     supabase.from("appointments").select("id, starts_at, status, service:services(name), staff:staff(name)").eq("contact_id", id).order("starts_at", { ascending: false }).limit(12),
     supabase.from("invoices").select("id, number, kind, status, total, paid, issued_on, due_on").eq("contact_id", id).order("issued_on", { ascending: false }).limit(20),
     supabase.from("messages").select("id, direction, body, by_aide, created_at").eq("contact_id", id).order("created_at").limit(50),
-    ws.industry === "wellness"
+    has(ws.industry, "members")
       ? supabase.from("memberships").select("id, status, started_on, renews_on, visits_left, plan:membership_plans(name, price, period)").eq("contact_id", id)
       : Promise.resolve({ data: null }),
-    ws.industry === "wellness" ? supabase.from("membership_plans").select("id, name, price, period").eq("workspace_id", ws.id).eq("active", true).order("price") : Promise.resolve({ data: null }),
+    has(ws.industry, "members") ? supabase.from("membership_plans").select("id, name, price, period").eq("workspace_id", ws.id).eq("active", true).order("price") : Promise.resolve({ data: null }),
     ws.industry === "wellness" ? supabase.from("check_ins").select("id, at").eq("contact_id", id).order("at", { ascending: false }).limit(8) : Promise.resolve({ data: null }),
     ws.industry === "restaurant"
       ? supabase.from("orders").select("id, number, placed_at, total, status, order_lines(name, qty)").eq("contact_id", id).order("placed_at", { ascending: false }).limit(10)
@@ -106,10 +106,10 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
 
       <div className="cols">
         <div style={{ minWidth: 0 }}>
-          {ws.industry === "wellness" ? (
+          {has(ws.industry, "members") ? (
             <section className="section">
               <div className="section-head">
-                <h2>Membership</h2>
+                <h2>{ws.industry === "salon" ? "Packages and memberships" : "Membership"}</h2>
               </div>
               <ul className="lines">
                 {(memberships ?? []).map((m) => (
@@ -133,11 +133,11 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
                     </span>
                   </li>
                 ))}
-                {!memberships?.length ? <li className="quiet">No membership.</li> : null}
+                {!memberships?.length ? <li className="quiet">{ws.industry === "salon" ? "No package or membership." : "No membership."}</li> : null}
               </ul>
               {plans?.length ? (
                 <details className="drawer" style={{ marginTop: 12 }}>
-                  <summary>Start a membership</summary>
+                  <summary>{ws.industry === "salon" ? "Sell a package or membership" : "Start a membership"}</summary>
                   <ActionForm action={enroll.bind(null, slug, id)}>
                     <label className="field">
                       Plan
@@ -154,7 +154,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
                       <input type="checkbox" name="paid" defaultChecked /> Paid today
                     </label>
                     <div className="form-foot">
-                      <Submit busy="Starting…">Start membership</Submit>
+                      <Submit busy="Starting…">{ws.industry === "salon" ? "Sell it" : "Start membership"}</Submit>
                     </div>
                   </ActionForm>
                 </details>

@@ -6,7 +6,7 @@ import { cancelFromPortal, leavePortal, messageFromPortal, unlockPortal } from "
 import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
 import { dateYear, money, phone as formatPhone, shortDate, time } from "@/lib/format";
-import { loadPortal, portalPhotos, portalVideos, type PortalGate, type PortalPhoto, type PortalView } from "@/lib/portal";
+import { loadPortal, portalCheckin, portalPhotos, portalVideos, type PortalGate, type PortalPhoto, type PortalView } from "@/lib/portal";
 
 // The link is the key to the page: it isn't indexed, and it isn't passed on to the sites it links to.
 export const metadata: Metadata = { title: "Your page", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -19,8 +19,12 @@ export default async function Me({ params, searchParams }: { params: Promise<{ t
   const v = await loadPortal(token);
   if (!v) notFound();
   if (!("upcoming" in v)) return <Gate token={token} g={v} />;
-  const [videos, photos] = await Promise.all([v.upcoming.length ? portalVideos(token) : Promise.resolve({}), v.business.industry === "contractor" ? portalPhotos(token) : Promise.resolve([])]);
-  return <Page token={token} v={v} cancelled={!!cancelled} videos={videos} photos={photos} />;
+  const [videos, photos, checkin] = await Promise.all([
+    v.upcoming.length ? portalVideos(token) : Promise.resolve({}),
+    v.business.industry === "contractor" ? portalPhotos(token) : Promise.resolve([]),
+    v.business.industry === "wellness" ? portalCheckin(token) : Promise.resolve(null),
+  ]);
+  return <Page token={token} v={v} cancelled={!!cancelled} videos={videos} photos={photos} checkin={checkin} />;
 }
 
 /** A clinic's page asks for the patient's birth date before it shows anything. */
@@ -81,7 +85,21 @@ function Gate({ token, g }: { token: string; g: PortalGate }) {
   );
 }
 
-function Page({ token, v, cancelled, videos, photos }: { token: string; v: PortalView; cancelled: boolean; videos: Record<string, string>; photos: PortalPhoto[] }) {
+function Page({
+  token,
+  v,
+  cancelled,
+  videos,
+  photos,
+  checkin,
+}: {
+  token: string;
+  v: PortalView;
+  cancelled: boolean;
+  videos: Record<string, string>;
+  photos: PortalPhoto[];
+  checkin: { code: string; svg: string } | null;
+}) {
   const b = v.business;
   const tz = b.timezone;
   const clinic = b.industry === "clinic";
@@ -132,6 +150,15 @@ function Page({ token, v, cancelled, videos, photos }: { token: string; v: Porta
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {checkin ? (
+        <section className="portal-part checkin-code">
+          <h2>Your check-in code</h2>
+          <p className="small">Hold it up to the tablet by the door, or check in with your phone number.</p>
+          <div className="qr" aria-label={`Check-in code ${checkin.code}`} dangerouslySetInnerHTML={{ __html: checkin.svg }} />
+          <p className="mono-code">{checkin.code}</p>
         </section>
       ) : null}
 

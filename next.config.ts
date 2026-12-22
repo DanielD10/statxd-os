@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/visit/:path*", headers: [{ key: "Permissions-Policy", value: visitPolicy }] },
+      // The check-in tablet reads members' codes with its own camera.
+      { source: "/kiosk/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" }] },
     ];
   },
 };

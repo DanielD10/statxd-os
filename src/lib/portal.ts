@@ -61,3 +61,12 @@ export async function portalPhotos(token: string) {
   const { data } = await supabasePublic().rpc("portal_photos", { p_token: token, p_session: (await portalSession(token)) as string });
   return (data ?? []) as unknown as PortalPhoto[];
 }
+
+/** A member's own code for the check-in tablet's camera, as a QR code to hold up. */
+export async function portalCheckin(token: string) {
+  const { data } = await supabasePublic().rpc("portal_checkin_code", { p_token: token, p_session: (await portalSession(token)) as string });
+  if (!data) return null;
+  const QR = await import("qrcode");
+  const svg = await QR.toString(`SXDCI:${data}`, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#1c2633", light: "#ffffff" } });
+  return { code: data as string, svg };
+}
