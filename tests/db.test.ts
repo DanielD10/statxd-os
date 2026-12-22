@@ -1688,6 +1688,143 @@ describe("forms, signatures and the customer's page", () => {
   });
 });
 
+describe("cards on file, autopay and card readers", () => {
+  const secret = "whsec_cardsecret0123456789abcdef";
+  const sign = (body: string, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
+  const post = (ev: object) => {
+    const body = JSON.stringify(ev);
+    return as(null, async () => (await one("select public.stripe_event($1, $2) r", [body, sign(body)])).r as string);
+  };
+  const acct = "acct_1CardGym000";
+  let ws = "", owner = "", desk = "", key = "", who = "", token = "";
+
+  beforeAll(async () => {
+    await q("insert into app.stripe_secrets (webhook_secret) values ($1) on conflict (id) do update set webhook_secret = excluded.webhook_secret", [secret]);
+    owner = (await one("select app.create_auth_user('owner@cardgym.example.com', 'owner-pass-12345', 'Gym Owner') id")).id as string;
+    desk = (await one("select app.create_auth_user('desk@cardgym.example.com', 'desk-pass-12345', 'Gym Desk') id")).id as string;
+    ws = (await one("insert into public.workspaces (name, slug, industry, phone) values ('Card Gym', 'card-gym', 'wellness', '2105550100') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Gym Owner'), ($1, $3, 'staff', 'Gym Desk')", [ws, owner, desk]);
+    await q("insert into public.payment_settings (workspace_id, stripe_account, charges_enabled) values ($1, $2, true)", [ws, acct]);
+    who = (await one("insert into public.contacts (workspace_id, first_name, last_name, phone) values ($1, 'Tess', 'Card', '2105550161') returning id", [ws])).id as string;
+    token = (await as(owner, () => one("select public.pay_link($1, $2) t", [ws, who]))).t as string;
+    const admin = (await one("select app.create_auth_user('ops3@statxd.example.com', 'ops3-pass-12345', 'Ops Three') id")).id as string;
+    await q("insert into public.platform_admins (user_id) values ($1)", [admin]);
+    key = (await as(admin, () => one("select public.cron_key_setup() k"))).k as string;
+  });
+
+  const bill = async (contact: string, amount: number, dueDaysAgo: number) => {
+    const id = (await as(owner, () => one("insert into public.invoices (workspace_id, kind, contact_id, status, due_on) values ($1, 'invoice', $2, 'open', current_date - $3::int) returning id", [ws, contact, dueDaysAgo]))).id as string;
+    await as(owner, () => q("insert into public.invoice_lines (workspace_id, invoice_id, description, qty, unit_price) values ($1, $2, 'Training', 1, $3)", [ws, id, amount]));
+    return id;
+  };
+
+  it("saves a card only from Stripe's signed word, for the person on the pay link, with the terms they agreed to", async () => {
+    const view = (await as(null, () => one("select public.autopay_view($1) v", [token]))).v as { offered: boolean; terms: string; card: unknown };
+    expect(view.offered).toBe(true);
+    expect(view.terms).toMatch(/^I authorize Card Gym to charge the card I save today .* No single automatic charge will be over \$2,500\.00\. .* calling \(210\) 555-0100\.$/);
+    expect(view.card).toBeNull();
+    const consent = (await as(null, () => one("select public.autopay_consent($1, '198.51.100.9', 'Phone browser') c", [token]))).c as string;
+    // The card's details can come before the card itself.
+    expect(await post({ id: "evt_pm1", type: "payment_method.attached", account: acct, data: { object: { id: "pm_1TessVisa4242", customer: "cus_TessCard01", card: { brand: "visa", last4: "4242", exp_month: 8, exp_year: 2029 } } } })).toBe("kept");
+    const saved = (meta: object, account = acct) => ({ id: "evt_si1", type: "setup_intent.succeeded", account, data: { object: { id: "seti_1Tess", status: "succeeded", customer: "cus_TessCard01", payment_method: "pm_1TessVisa4242", metadata: { purpose: "autopay", workspace_id: ws, contact_id: who, token, consent, ...meta } } } });
+    await expect(post(saved({}, "acct_1SomeoneElse"))).rejects.toThrow(/Wrong account/);
+    await expect(post(saved({ token: "x".repeat(24) }))).rejects.toThrow(/Not one of ours/);
+    expect(await post(saved({}))).toBe("saved");
+    expect(await post(saved({}))).toBe("duplicate");
+    const card = await one("select brand, last4, autopay, status, consent_id from public.saved_cards where contact_id = $1", [who]);
+    expect(card).toEqual({ brand: "visa", last4: "4242", autopay: true, status: "active", consent_id: consent });
+    expect((await one("select ip from public.autopay_consents where id = $1", [consent])).ip).toBe("198.51.100.9");
+    // Nobody writes cards around Stripe, and the desk without a money role can't see them.
+    await expect(as(owner, () => q("insert into public.saved_cards (workspace_id, contact_id, stripe_customer, payment_method) values ($1, $2, 'cus_fake000', 'pm_fake000000')", [ws, who]))).rejects.toThrow(/permission denied/);
+    expect(await as(desk, () => q("select id from public.saved_cards where workspace_id = $1", [ws]))).toEqual([]);
+    expect(((await as(null, () => one("select public.autopay_view($1) v", [token]))).v as { card: { last4: string } }).card.last4).toBe("4242");
+  });
+
+  it("charges what's due each morning, once a day, under the limit, and posts it when Stripe says it went through", async () => {
+    const due = await bill(who, 80, 1);
+    await bill(who, 40, -10); // not due yet
+    await expect(as(null, () => q("select public.autopay_due('nope')"))).rejects.toThrow(/Not allowed/);
+    const lined = (await as(null, () => one("select public.autopay_due($1) d", [key]))).d as { id: string; amount: number; customer: string; payment_method: string; account: string }[];
+    expect(lined.map((x) => [Number(x.amount), x.customer, x.payment_method, x.account])).toEqual([[80, "cus_TessCard01", "pm_1TessVisa4242", acct]]);
+    expect((await as(null, () => one("select public.autopay_due($1) d", [key]))).d).toEqual([]);
+    await as(null, () => q("select public.autopay_result($1, $2, 'processing', 'pi_1TessAuto01', null, null)", [key, lined[0].id]));
+    const ok = { id: "evt_pi1", type: "payment_intent.succeeded", account: acct, data: { object: { id: "pi_1TessAuto01", amount: 8000, amount_received: 8000, metadata: { workspace_id: ws, charge: lined[0].id } } } };
+    expect(await post(ok)).toBe("recorded");
+    expect(await post(ok)).toBe("duplicate");
+    expect((await one("select status from public.invoices where id = $1", [due])).status).toBe("paid");
+    expect((await one("select status from public.card_charges where id = $1", [lined[0].id])).status).toBe("succeeded");
+    // A big bill waits for a person's OK.
+    const big = (await one("insert into public.contacts (workspace_id, first_name, phone) values ($1, 'Big', '2105550162') returning id", [ws])).id as string;
+    await q("insert into public.saved_cards (workspace_id, contact_id, stripe_customer, payment_method) values ($1, $2, 'cus_BigCard0001', 'pm_1BigCard0001')", [ws, big]);
+    await bill(big, 3000, 2);
+    expect((await as(null, () => one("select public.autopay_due($1) d", [key]))).d).toEqual([]);
+    expect((await one("select body from public.collection_events where contact_id = $1 and kind = 'autopay'", [big])).body).toMatch(/^Over the autopay limit/);
+  });
+
+  it("stops a card that keeps failing and texts the person their pay link, counting each decline once", async () => {
+    const c = (await one("insert into public.contacts (workspace_id, first_name, phone) values ($1, 'Dee', '2105550163') returning id", [ws])).id as string;
+    const k = (await one("insert into public.saved_cards (workspace_id, contact_id, stripe_customer, payment_method) values ($1, $2, 'cus_DeeCard0001', 'pm_1DeeCard0001') returning id", [ws, c])).id as string;
+    await bill(c, 60, 1);
+    const [ch] = (await as(null, () => one("select public.autopay_due($1) d", [key]))).d as { id: string }[];
+    await as(null, () => q("select public.autopay_result($1, $2, 'failed', 'pi_1DeeAuto0001', 'Your card was declined.', 'card_declined')", [key, ch.id]));
+    const failed = { id: "evt_pf1", type: "payment_intent.payment_failed", account: acct, data: { object: { id: "pi_1DeeAuto0001", last_payment_error: { message: "Your card was declined.", code: "card_declined" }, metadata: { workspace_id: ws, charge: ch.id } } } };
+    expect(await post(failed)).toBe("failed");
+    expect(await one("select failures, status from public.saved_cards where id = $1", [k])).toEqual({ failures: 1, status: "active" });
+    const text = await one("select body, link_token from public.outbox where contact_id = $1 and kind = 'autopay'", [c]);
+    expect(text.body).toBe("Card Gym: your card on file didn't go through for $60.00. Pay or update your card here: {link}");
+    expect(text.link_token).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    // Tried again three days later and declined again: autopay stops.
+    await q("update public.card_charges set run_on = run_on - 3 where id = $1", [ch.id]);
+    const [again] = (await as(null, () => one("select public.autopay_due($1) d", [key]))).d as { id: string }[];
+    await as(null, () => q("select public.autopay_result($1, $2, 'failed', 'pi_1DeeAuto0002', 'Your card has insufficient funds.', 'insufficient_funds')", [key, again.id]));
+    expect(await one("select failures, status from public.saved_cards where id = $1", [k])).toEqual({ failures: 2, status: "failing" });
+    expect((await as(null, () => one("select public.autopay_due($1) d", [key]))).d).toEqual([]);
+  });
+
+  it("renews a membership that's paid automatically, and lines the renewal up to charge", async () => {
+    const plan = (await one("insert into public.membership_plans (workspace_id, name, price, period) values ($1, 'Monthly unlimited', 59, 'month') returning id", [ws])).id as string;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, phone) values ($1, 'Remy', '2105550164') returning id", [ws])).id as string;
+    await q("insert into public.saved_cards (workspace_id, contact_id, stripe_customer, payment_method) values ($1, $2, 'cus_RemyCard001', 'pm_1RemyCard001')", [ws, c]);
+    const m = (await one("insert into public.memberships (workspace_id, contact_id, plan_id, started_on, renews_on) values ($1, $2, $3, current_date - 30, current_date) returning id", [ws, c, plan])).id as string;
+    const lined = (await as(null, () => one("select public.autopay_due($1) d", [key]))).d as { contact_id: string; amount: number }[];
+    expect(lined.filter((x) => x.contact_id === c).map((x) => Number(x.amount))).toEqual([59]);
+    expect((await one("select renews_on - current_date as d from public.memberships where id = $1", [m])).d).toBeGreaterThanOrEqual(28);
+  });
+
+  it("charges at the desk on a card on file or a reader, and only Stripe's word or a demo marks it paid", async () => {
+    await expect(as(desk, () => q("select public.card_charge_start($1, 'card_on_file', $2, 10)", [ws, who]))).rejects.toThrow(/can't take payments/);
+    await bill(who, 25, 0);
+    await expect(as(owner, () => q("select public.card_charge_start($1, 'card_on_file', $2, 500)", [ws, who]))).rejects.toThrow(/more than they owe/);
+    const ch = (await as(owner, () => one("select public.card_charge_start($1, 'card_on_file', $2, 25) c", [ws, who]))).c as { id: string; customer: string };
+    expect(ch.customer).toBe("cus_TessCard01");
+    await expect(as(owner, () => q("select public.card_charge_update($1, 'succeeded')", [ch.id]))).rejects.toThrow(/Not allowed/);
+    await expect(as(owner, () => q("select public.demo_card_charge($1)", [ch.id]))).rejects.toThrow(/Only a demo/);
+    // A reader: one charge at a time.
+    const reader = (await as(owner, () => one("select public.reader_add($1, 'tmr_SimCardGym01', 'Front desk', 'Stripe Reader S700', '', true) r", [ws]))).r as string;
+    const inv = await bill(who, 30, 0);
+    const r1 = (await as(owner, () => one("select public.card_charge_start($1, 'reader', null, 30, $2, $3) c", [ws, inv, reader]))).c as { id: string; reader: string; simulated: boolean; contact: string };
+    expect([r1.reader, r1.simulated, r1.contact]).toEqual(["tmr_SimCardGym01", true, who]);
+    await expect(as(owner, () => q("select public.card_charge_start($1, 'reader', null, 30, $2, $3)", [ws, inv, reader]))).rejects.toThrow(/busy with another charge/);
+    await as(owner, () => q("select public.card_charge_update($1, 'processing', 'pi_1ReaderCharge1')", [r1.id]));
+    const ok = (id: string) => ({ id: "evt_rd1", type: "payment_intent.succeeded", account: acct, data: { object: { id, amount_received: 3000, metadata: { workspace_id: ws, charge: r1.id } } } });
+    await expect(post(ok("pi_1SomethingElse"))).rejects.toThrow(/Not one of ours/);
+    expect(await post(ok("pi_1ReaderCharge1"))).toBe("recorded");
+    expect((await one("select status from public.invoices where id = $1", [inv])).status).toBe("paid");
+    // In a demo, the desk's charge is approved on the spot.
+    const d = demo.wellness;
+    const card = await one("select contact_id from public.saved_cards where workspace_id = $1 and status = 'active' limit 1", [d.ws]);
+    const dinv = (await as(d.user, () => one("insert into public.invoices (workspace_id, kind, contact_id, status) values ($1, 'invoice', $2, 'open') returning id", [d.ws, card.contact_id]))).id;
+    await as(d.user, () => q("insert into public.invoice_lines (workspace_id, invoice_id, description, qty, unit_price) values ($1, $2, 'Massage', 1, 90)", [d.ws, dinv]));
+    const owed = async () => Number((await one("select app.owed($1) o", [card.contact_id])).o);
+    const before = await owed();
+    const dc = (await as(d.user, () => one("select public.card_charge_start($1, 'card_on_file', $2, 90) c", [d.ws, card.contact_id]))).c as { id: string; demo: boolean };
+    expect(dc.demo).toBe(true);
+    await as(d.user, () => q("select public.demo_card_charge($1)", [dc.id]));
+    expect(await owed()).toBeCloseTo(before - 90, 2);
+    expect(dinv).toBeTruthy();
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

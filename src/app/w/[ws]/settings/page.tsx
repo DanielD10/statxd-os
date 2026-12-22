@@ -7,6 +7,7 @@ import { OwnFields } from "@/components/own-fields";
 import { WritingSettings } from "@/components/writing-settings";
 import { AutoTextSettings, PaymentSettings } from "@/components/texts-settings";
 import { ReceptionistSettings } from "@/components/receptionist-settings";
+import { CardSettings } from "@/components/card-settings";
 import { SecuritySettings } from "@/components/security-settings";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
@@ -65,6 +66,9 @@ const TABLE: Record<string, string> = {
   form_templates: "form",
   form_requests: "form sent",
   form: "opened signed form answers",
+  saved_cards: "card on file",
+  card_readers: "card reader",
+  card_charges: "card charge",
 };
 
 const toTime = (m: number | undefined) => (m == null ? "" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
@@ -370,6 +374,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
           <SecuritySettings ctx={ctx} />
 
           <PaymentSettings ctx={ctx} said={stripeSaid} />
+          <CardSettings ctx={ctx} />
 
           <section className="section">
             <div className="section-head">

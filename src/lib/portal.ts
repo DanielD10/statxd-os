@@ -28,6 +28,7 @@ export type PortalView = {
   first_name: string;
   lang: string;
   pay: string | null;
+  autopay: { offered: boolean; card: { brand: string | null; last4: string | null; autopay: boolean; failing: boolean } | null } | null;
   business: { name: string; phone: string | null; address: string | null; industry: string; timezone: string; slug: string; demo: boolean; books_online: boolean };
   upcoming: { id: string; starts_at: string; minutes: number; what: string; with: string | null; can_cancel: boolean }[];
   past: { starts_at: string; what: string }[];

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { money, phone as formatPhone, shortDate } from "@/lib/format";
-import { loadPay } from "@/lib/pay";
+import { cardName } from "@/lib/card-text";
+import { loadAutopay, loadPay } from "@/lib/pay";
 
 // The link is the key to the page: it isn't indexed, and it isn't passed on to the sites it links to.
 export const metadata: Metadata = { title: "Pay your balance", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -18,7 +19,7 @@ const say = {
 export default async function Pay({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { token } = await params;
   const q = await searchParams;
-  const v = await loadPay(token);
+  const [v, ap] = await Promise.all([loadPay(token), loadAutopay(token)]);
   if (!v) notFound();
   const b = v.business;
   const balance = Number(v.balance);
@@ -109,6 +110,63 @@ export default async function Pay({ params, searchParams }: { params: Promise<{ 
       ) : (
         <p className="pay-hi">{note === "paid" ? "" : `Hi ${v.first_name}, you're all paid up with ${b.name}. Thank you.`}</p>
       )}
+
+      {ap && (ap.offered || ap.card) ? (
+        <section className="autopay" id="autopay" aria-labelledby="autopay-title">
+          <h2 id="autopay-title">Pay automatically</h2>
+          {q.saved ? (
+            <p className="pay-note ok" role="status">
+              Card saved. From now on, bills are charged on their due date. It can take a minute to show here.
+            </p>
+          ) : q.stopped ? (
+            <p className="pay-note" role="status">
+              Autopay is off. Nothing more is charged on its own.
+            </p>
+          ) : q.demo_card ? (
+            <p className="pay-note" role="status">
+              This is a demo business, so no card is saved. A real one opens Stripe&rsquo;s secure page here.
+            </p>
+          ) : q.agree ? (
+            <p className="pay-note error" role="alert">
+              Check the box to agree to the terms first.
+            </p>
+          ) : null}
+          {ap.card ? (
+            <div className="autopay-card">
+              <p>
+                <strong>{cardName(ap.card)}</strong>
+                <span className="sub">
+                  {ap.card.failing
+                    ? "Autopay is stopped: the last charge to this card didn't go through. Pay above, or save a new card."
+                    : ap.card.autopay
+                      ? "Bills are charged to it on their due date."
+                      : "On file, with autopay off."}
+                </span>
+              </p>
+              {ap.card.autopay && !ap.card.failing ? (
+                <form method="post" action={`/pay/${token}/autopay`}>
+                  <input type="hidden" name="do" value="stop" />
+                  <button className="btn ghost" type="submit">
+                    Turn autopay off
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+          {ap.offered && (!ap.card || ap.card.failing || !ap.card.autopay) ? (
+            <form method="post" action={`/pay/${token}/autopay`} className="autopay-form">
+              <p className="autopay-terms">{ap.terms}</p>
+              <label className="check">
+                <input type="checkbox" name="agree" value="yes" required />
+                <span>I agree to these terms</span>
+              </label>
+              <button className="btn ghost big" type="submit">
+                {ap.card ? "Save a new card for autopay" : "Save a card for autopay"}
+              </button>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
 
       <footer className="pay-foot small quiet">
         <p>Card payments are handled by Stripe. {b.name} never sees your card number.</p>

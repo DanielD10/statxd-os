@@ -6,7 +6,11 @@ import { MONEY } from "@/lib/act/run";
 import { InvoiceTag } from "@/components/bits";
 import { textPayLink } from "@/lib/act/collections";
 import { sendEstimate } from "@/lib/act/forms";
+import { chargeCardOnFile, readerCancel, readerCharge, readerPoll, readerRetry, readerTestCard } from "@/lib/act/cards";
+import { ReaderCharge } from "@/components/reader-charge";
+import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
+import { stripeTestMode } from "@/lib/stripe";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
 import { has } from "@/lib/industry";
@@ -37,6 +41,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
       : Promise.resolve({ data: null }),
   ]);
   const signReq = signing?.[0] ?? null;
+  const takesCards = inv.kind !== "estimate" && inv.status === "open" && Number(inv.total) - Number(inv.paid) > 0;
+  const [{ data: readers }, { data: card }] = takesCards
+    ? await Promise.all([
+        supabase.from("card_readers").select("id, label, simulated").eq("workspace_id", ws.id).eq("active", true).order("label"),
+        inv.contact
+          ? supabase.from("saved_cards").select("id, brand, last4, exp_month, exp_year, status").eq("contact_id", inv.contact.id).in("status", ["active", "failing"]).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ])
+    : [{ data: null }, { data: null }];
   const editable = inv.status === "open" || inv.status === "draft";
   const owed = Number(inv.total) - Number(inv.paid);
   const isEstimate = inv.kind === "estimate";
@@ -235,7 +248,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
                 {(payments ?? []).map((p) => (
                   <li key={p.id}>
                     <span>
-                      {p.method === "write_off" ? "Written off" : p.ref ? "Paid online" : p.method[0].toUpperCase() + p.method.slice(1)}
+                      {p.method === "write_off" ? "Written off" : p.ref ? (p.note?.replace(/, more than the balance$/, "") || "Paid online") : p.method[0].toUpperCase() + p.method.slice(1)}
                       <span className="sub">
                         {when(p.received_at, ws.timezone)}
                         {p.method === "write_off" && p.note ? `. ${p.note}` : ""}
@@ -311,6 +324,48 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
               ) : null}
             </section>
           )}
+          {takesCards && (readers?.length || card) ? (
+            <section className="section">
+              <div className="section-head">
+                <h2>Take a card</h2>
+              </div>
+              {readers?.length ? (
+                <ReaderCharge
+                  readers={readers}
+                  owed={owed}
+                  testMode={stripeTestMode()}
+                  start={readerCharge.bind(null, slug, id)}
+                  poll={readerPoll.bind(null, slug)}
+                  cancel={readerCancel.bind(null, slug)}
+                  retry={readerRetry.bind(null, slug)}
+                  testCard={readerTestCard.bind(null, slug)}
+                />
+              ) : null}
+              {card && inv.contact ? (
+                <details className="fold card-on-file-fold" open={!readers?.length}>
+                  <summary>Charge {cardName(card, false)} on file</summary>
+                  <ActionForm action={chargeCardOnFile.bind(null, slug, inv.contact.id)} className="form tight">
+                    {card.status === "failing" ? <p className="small bad-text">The last charge to this card was declined.</p> : null}
+                    <div className="inline">
+                      <label className="field">
+                        Amount
+                        <input name="amount" type="number" inputMode="decimal" step="0.01" min="0.50" defaultValue={owed.toFixed(2)} required />
+                      </label>
+                    </div>
+                    <label className="check">
+                      <input type="checkbox" name="ok" value="yes" required />
+                      <span>{inv.contact.first_name} said yes to this charge</span>
+                    </label>
+                    <div>
+                      <Submit className="btn small" busy="Charging…">
+                        Charge the card
+                      </Submit>
+                    </div>
+                  </ActionForm>
+                </details>
+              ) : null}
+            </section>
+          ) : null}
           {inv.contact && !isEstimate && inv.status === "open" && owed > 0 ? (
             <section className="section">
               <div className="section-head">

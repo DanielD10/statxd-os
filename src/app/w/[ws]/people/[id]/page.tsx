@@ -5,6 +5,7 @@ import { archivePerson, savePerson, sendMessage } from "@/lib/act/people";
 import { portalLink, resetPortal, sendForm, textPortal } from "@/lib/act/forms";
 import { LEADS } from "@/lib/act/run";
 import { REQUEST_STATUS } from "@/lib/forms";
+import { cardName } from "@/lib/card-text";
 import { enroll } from "@/lib/act/wellness";
 import { ApptTag, InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -44,6 +45,10 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
     supabase.from("form_requests").select("id, title, status, expires_at, created_at").eq("contact_id", id).neq("status", "void").order("created_at", { ascending: false }).limit(12),
     supabase.from("form_templates").select("id, name").eq("workspace_id", ws.id).eq("active", true).order("name"),
   ]);
+  const money_ = ["owner", "manager", "billing", "front_desk"].includes(role);
+  const { data: card } = money_
+    ? await supabase.from("saved_cards").select("brand, last4, exp_month, exp_year, autopay, status").eq("contact_id", id).in("status", ["active", "failing"]).maybeSingle()
+    : { data: null };
   const nowIso = new Date().toISOString();
 
   const owed = (invoices ?? []).filter((i) => i.kind !== "estimate" && i.status === "open").reduce((s, i) => s + Number(i.total) - Number(i.paid), 0);
@@ -341,6 +346,12 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
             <p className="small quiet" style={{ marginTop: 0 }}>
               One link where {p.first_name} sees what&apos;s booked, pays, and fills out forms{ws.industry === "clinic" ? ". It opens with their birth date." : "."}
             </p>
+            {card ? (
+              <p className="small" style={{ marginTop: 0 }}>
+                {cardName(card, false)} on file, {card.status === "failing" ? "declined last time" : card.autopay ? "autopay on" : "autopay off"}.{" "}
+                <Link href={`${base}/collections/${id}#card`}>Manage it</Link>
+              </p>
+            ) : null}
             <ActionForm action={portalLink.bind(null, slug, id)} reset={false} className="form tight">
               <div className="actions">
                 <Submit className="btn ghost small" busy="Getting it…">

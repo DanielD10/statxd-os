@@ -17,3 +17,14 @@ export const loadPay = cache(async (token: string) => {
   const { data } = await supabasePublic().rpc("pay_view", { p_token: token });
   return data as unknown as PayView | null;
 });
+
+export type AutopayView = {
+  offered: boolean;
+  terms: string;
+  card: { brand: string | null; last4: string | null; exp_month: number | null; exp_year: number | null; autopay: boolean; failing: boolean } | null;
+};
+
+export const loadAutopay = cache(async (token: string) => {
+  const { data } = await supabasePublic().rpc("autopay_view", { p_token: token });
+  return data as unknown as AutopayView | null;
+});

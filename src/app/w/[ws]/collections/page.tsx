@@ -104,8 +104,12 @@ export default async function CollectionsPage({ params, searchParams }: { params
   const ctx = await loadWorkspace(slug);
   requireRole(ctx, MONEY);
   const { supabase, ws, base, role, words } = ctx;
-  const { data, error } = await supabase.rpc("collections", { p_ws: ws.id });
+  const [{ data, error }, { data: cards }] = await Promise.all([
+    supabase.rpc("collections", { p_ws: ws.id }),
+    supabase.from("saved_cards").select("contact_id, status, autopay").eq("workspace_id", ws.id).in("status", ["active", "failing"]),
+  ]);
   if (error) throw new Error(error.message);
+  const card = new Map((cards ?? []).map((k) => [k.contact_id, k]));
   const c = data as unknown as Collections;
   const s = c.settings;
   const agencyAfter = s?.agency_after ?? 90;
@@ -167,6 +171,11 @@ export default async function CollectionsPage({ params, searchParams }: { params
                       <Link href={`${base}/collections/${r.id}`}>
                         <b>{r.name}</b>
                       </Link>
+                      {card.get(r.id) ? (
+                        <span className={`tag ${card.get(r.id)!.status === "failing" ? "bad" : card.get(r.id)!.autopay ? "ok" : "off"}`} style={{ marginLeft: 8 }}>
+                          {card.get(r.id)!.status === "failing" ? "Card declined" : card.get(r.id)!.autopay ? "Autopay" : "Card on file"}
+                        </span>
+                      ) : null}
                       <span className={`sub${w.urgent ? " urgent" : w.todo ? " todo" : ""}`}>{w.text}</span>
                       <span className="sub">
                         {r.last_event

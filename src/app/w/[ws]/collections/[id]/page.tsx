@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { collectionAction, textPayLink } from "@/lib/act/collections";
+import { chargeCardOnFile, setCard, textAutopayLink } from "@/lib/act/cards";
+import { CHARGE_KIND, CHARGE_STATUS, cardName } from "@/lib/card-text";
 import { MONEY } from "@/lib/act/run";
 import { ActionButton, ActionForm, CopyLink, Submit } from "@/components/forms";
 import { Writing, WritingArea } from "@/components/writing";
@@ -38,6 +40,7 @@ const KIND: Record<string, string> = {
   write_off: "Written off",
   payment: "Payment",
   note: "Note",
+  autopay: "Autopay",
 };
 const OUTCOME: Record<string, string> = { no_answer: "No answer", left_message: "Left a message", talked: "Talked", wrong_number: "Wrong number", promised: "", disputed: "Disputed it", refused: "Refused to pay" };
 const EVERY: Record<string, string> = { week: "a week", "2weeks": "every two weeks", month: "a month" };
@@ -55,9 +58,11 @@ export default async function AccountPage({ params }: { params: Promise<{ ws: st
   const ctx = await loadWorkspace(slug);
   requireRole(ctx, MONEY);
   const { supabase, ws, base, role, today } = ctx;
-  const [{ data, error }, { data: token }] = await Promise.all([
+  const [{ data, error }, { data: token }, { data: card }, { data: charges }] = await Promise.all([
     supabase.rpc("collection_account", { p_ws: ws.id, p_contact: id }),
     supabase.rpc("pay_link", { p_ws: ws.id, p_contact: id }),
+    supabase.from("saved_cards").select("id, brand, last4, exp_month, exp_year, autopay, status, last_error, created_at, consent:autopay_consents(terms, at, ip)").eq("contact_id", id).in("status", ["active", "failing"]).maybeSingle(),
+    supabase.from("card_charges").select("id, kind, amount, status, error, created_at").eq("contact_id", id).order("created_at", { ascending: false }).limit(5),
   ]);
   if (error || !data) notFound();
   const a = data as unknown as Account;
@@ -197,6 +202,96 @@ export default async function AccountPage({ params }: { params: Promise<{ ws: st
         </div>
 
         <aside>
+          <section className="section" id="card">
+            <div className="section-head">
+              <h2>Card on file</h2>
+              {card ? <span className={`tag ${card.status === "failing" ? "bad" : card.autopay ? "ok" : "off"}`}>{card.status === "failing" ? "Declined" : card.autopay ? "Autopay on" : "Autopay off"}</span> : null}
+            </div>
+            {card ? (
+              <>
+                <p className="small" style={{ marginTop: 0 }}>
+                  <strong>{cardName(card)}</strong>
+                  <span className="sub">
+                    {card.status === "failing"
+                      ? `Autopay stopped after a decline: ${card.last_error ?? "declined"}. They were texted their pay link to update it.`
+                      : card.autopay
+                        ? "Bills are charged on their due date, and payment plan installments when they come due."
+                        : "On file. Charged only when they say so."}
+                  </span>
+                </p>
+                {card.consent ? (
+                  <details className="fold small-fold">
+                    <summary>What they agreed to, {dateYear(card.consent.at, ws.timezone)}</summary>
+                    <p className="small quiet">
+                      {card.consent.terms}
+                      {card.consent.ip ? ` Agreed from ${card.consent.ip}.` : ""}
+                    </p>
+                  </details>
+                ) : null}
+                {/* Kept on the page when the balance reaches zero, so the answer to the last charge stays readable. */}
+                <ActionForm action={chargeCardOnFile.bind(null, slug, id)} className="form tight">
+                  {balance > 0 ? (
+                    <>
+                      <div className="inline">
+                        <label className="field">
+                          Charge now
+                          <input name="amount" type="number" inputMode="decimal" step="0.01" min="0.50" max={balance.toFixed(2)} defaultValue={balance.toFixed(2)} required />
+                        </label>
+                      </div>
+                      <label className="check">
+                        <input type="checkbox" name="ok" value="yes" required />
+                        <span>{p.first_name} said yes to this charge</span>
+                      </label>
+                      <div>
+                        <Submit className="btn small" busy="Charging…">
+                          Charge the card
+                        </Submit>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="small quiet" style={{ margin: 0 }}>
+                      Nothing to charge: {p.first_name} is paid up.
+                    </p>
+                  )}
+                </ActionForm>
+                <div className="actions" style={{ marginTop: 10 }}>
+                  <ActionButton action={setCard.bind(null, slug, card.id, !card.autopay || card.status === "failing", false)} className="btn ghost small" busy="Saving…">
+                    {card.autopay && card.status !== "failing" ? "Turn autopay off" : "Turn autopay on"}
+                  </ActionButton>
+                  <ActionButton action={setCard.bind(null, slug, card.id, false, true)} className="btn ghost small" busy="Removing…" confirm={`Remove ${cardName(card, false)}? Nothing more is charged to it.`}>
+                    Remove the card
+                  </ActionButton>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="small" style={{ marginTop: 0 }}>
+                  No card saved. {p.first_name} can save one from their pay link and turn on autopay: bills are then charged on their due date.
+                </p>
+                {p.phone && !p.opted_out ? (
+                  <ActionButton action={textAutopayLink.bind(null, slug, id)} className="btn ghost small" busy="Texting…">
+                    Text them the link to save a card
+                  </ActionButton>
+                ) : null}
+              </>
+            )}
+            {charges?.length ? (
+              <ul className="lines charges">
+                {charges.map((c) => (
+                  <li key={c.id}>
+                    <span>
+                      {CHARGE_KIND[c.kind]} {dateYear(c.created_at, ws.timezone)}
+                      {c.status === "failed" && c.error ? <span className="sub">{c.error}</span> : null}
+                    </span>
+                    <span className="end">
+                      {money(Number(c.amount))} <span className={`tag ${c.status === "succeeded" ? "ok" : c.status === "failed" ? "bad" : c.status === "cancelled" ? "off" : "wait"}`}>{CHARGE_STATUS[c.status]}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
           {balance > 0 && link ? (
             <section className="section">
               <div className="section-head">

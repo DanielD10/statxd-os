@@ -248,6 +248,39 @@ export type Database = {
           { foreignKeyName: "auto_texts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      autopay_consents: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          contact_id: string;
+          terms: string;
+          ip: string | null;
+          agent: string | null;
+          at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          contact_id: string;
+          terms: string;
+          ip?: string | null;
+          agent?: string | null;
+          at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          contact_id?: string;
+          terms?: string;
+          ip?: string | null;
+          agent?: string | null;
+          at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "autopay_consents_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "autopay_consents_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       bank_lines: {
         Row: {
           id: string;
@@ -604,6 +637,104 @@ export type Database = {
           { foreignKeyName: "calls_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
           { foreignKeyName: "calls_message_id_fkey"; columns: ["message_id"]; isOneToOne: false; referencedRelation: "messages"; referencedColumns: ["id"] },
           { foreignKeyName: "calls_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      card_charges: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          contact_id: string | null;
+          kind: string;
+          card_id: string | null;
+          reader_id: string | null;
+          invoice_id: string | null;
+          amount: number;
+          payment_intent: string | null;
+          status: string;
+          error: string | null;
+          run_on: string | null;
+          by_user: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          contact_id?: string | null;
+          kind: string;
+          card_id?: string | null;
+          reader_id?: string | null;
+          invoice_id?: string | null;
+          amount: number;
+          payment_intent?: string | null;
+          status?: string;
+          error?: string | null;
+          run_on?: string | null;
+          by_user?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          contact_id?: string | null;
+          kind?: string;
+          card_id?: string | null;
+          reader_id?: string | null;
+          invoice_id?: string | null;
+          amount?: number;
+          payment_intent?: string | null;
+          status?: string;
+          error?: string | null;
+          run_on?: string | null;
+          by_user?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "card_charges_card_id_fkey"; columns: ["card_id"]; isOneToOne: false; referencedRelation: "saved_cards"; referencedColumns: ["id"] },
+          { foreignKeyName: "card_charges_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "card_charges_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
+          { foreignKeyName: "card_charges_reader_id_fkey"; columns: ["reader_id"]; isOneToOne: false; referencedRelation: "card_readers"; referencedColumns: ["id"] },
+          { foreignKeyName: "card_charges_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      card_readers: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          label: string;
+          stripe_reader: string;
+          device_type: string;
+          serial: string;
+          simulated: boolean;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          label: string;
+          stripe_reader: string;
+          device_type?: string;
+          serial?: string;
+          simulated?: boolean;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          label?: string;
+          stripe_reader?: string;
+          device_type?: string;
+          serial?: string;
+          simulated?: boolean;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "card_readers_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       check_ins: {
@@ -3192,18 +3323,27 @@ export type Database = {
           stripe_account: string | null;
           charges_enabled: boolean;
           updated_at: string;
+          autopay_on: boolean;
+          autopay_cap: number;
+          terminal_location: string | null;
         };
         Insert: {
           workspace_id: string;
           stripe_account?: string | null;
           charges_enabled?: boolean;
           updated_at?: string;
+          autopay_on?: boolean;
+          autopay_cap?: number;
+          terminal_location?: string | null;
         };
         Update: {
           workspace_id?: string;
           stripe_account?: string | null;
           charges_enabled?: boolean;
           updated_at?: string;
+          autopay_on?: boolean;
+          autopay_cap?: number;
+          terminal_location?: string | null;
         };
         Relationships: [
           { foreignKeyName: "payment_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -3726,6 +3866,67 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "remittances_payer_id_fkey"; columns: ["payer_id"]; isOneToOne: false; referencedRelation: "payers"; referencedColumns: ["id"] },
           { foreignKeyName: "remittances_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      saved_cards: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          contact_id: string;
+          stripe_customer: string;
+          payment_method: string;
+          brand: string | null;
+          last4: string | null;
+          exp_month: number | null;
+          exp_year: number | null;
+          autopay: boolean;
+          status: string;
+          failures: number;
+          last_error: string | null;
+          consent_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          contact_id: string;
+          stripe_customer: string;
+          payment_method: string;
+          brand?: string | null;
+          last4?: string | null;
+          exp_month?: number | null;
+          exp_year?: number | null;
+          autopay?: boolean;
+          status?: string;
+          failures?: number;
+          last_error?: string | null;
+          consent_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          contact_id?: string;
+          stripe_customer?: string;
+          payment_method?: string;
+          brand?: string | null;
+          last4?: string | null;
+          exp_month?: number | null;
+          exp_year?: number | null;
+          autopay?: boolean;
+          status?: string;
+          failures?: number;
+          last_error?: string | null;
+          consent_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "saved_cards_consent_id_fkey"; columns: ["consent_id"]; isOneToOne: false; referencedRelation: "autopay_consents"; referencedColumns: ["id"] },
+          { foreignKeyName: "saved_cards_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: true; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "saved_cards_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       services: {
@@ -4427,6 +4628,12 @@ export type Database = {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
       account_save: { Args: { p_ws: string; p_data: Json; p_id?: string }; Returns: string };
       aide_take: { Args: { p_ws: string; p_calls?: number }; Returns: boolean };
+      autopay_consent: { Args: { p_token: string; p_ip: string; p_agent: string }; Returns: string };
+      autopay_due: { Args: { p_key: string; p_limit?: number }; Returns: Json };
+      autopay_result: { Args: { p_key: string; p_charge: string; p_status: string; p_payment_intent: string; p_error: string; p_code: string }; Returns: undefined };
+      autopay_settings: { Args: { p_ws: string; p_on: boolean; p_cap: number }; Returns: undefined };
+      autopay_stop: { Args: { p_token: string }; Returns: undefined };
+      autopay_view: { Args: { p_token: string }; Returns: Json };
       baa_ready: { Args: never; Returns: Json };
       bank_accept: { Args: { p_ws: string; p_account: string; p_rules?: boolean }; Returns: number };
       bank_action: { Args: { p_line: string; p_kind: string; p_data?: Json }; Returns: Json };
@@ -4447,6 +4654,8 @@ export type Database = {
       books_setup: { Args: { p_ws: string; p_start: string; p_opening?: Json }; Returns: undefined };
       books_trial: { Args: { p_ws: string; p_at: string }; Returns: Json };
       bootstrap_admin: { Args: { p_code: string; p_email: string; p_password: string; p_name: string }; Returns: string };
+      card_charge_start: { Args: { p_ws: string; p_kind: string; p_contact: string; p_amount: number; p_invoice?: string; p_reader?: string }; Returns: Json };
+      card_charge_update: { Args: { p_charge: string; p_status: string; p_payment_intent?: string; p_error?: string; p_code?: string }; Returns: undefined };
       change_stock: { Args: { p_item: string; p_reason: string; p_qty: number; p_note?: string }; Returns: undefined };
       chart_action: { Args: { p_contact: string; p_kind: string; p_data: Json }; Returns: Json };
       check_in: { Args: { p_contact: string }; Returns: Json };
@@ -4467,6 +4676,7 @@ export type Database = {
       create_workspace: { Args: { p_name: string; p_industry: Database["public"]["Enums"]["industry"]; p_slug: string; p_owner_email: string }; Returns: Json };
       cron_key_made: { Args: never; Returns: string };
       cron_key_setup: { Args: never; Returns: string };
+      demo_card_charge: { Args: { p_charge: string }; Returns: undefined };
       demo_prepare: { Args: { p_industry: Database["public"]["Enums"]["industry"]; p_password: string }; Returns: string };
       demo_remit_claims: { Args: { p_ws: string }; Returns: Json };
       draft_reorders: { Args: { p_ws: string }; Returns: number };
@@ -4520,6 +4730,8 @@ export type Database = {
       portal_view: { Args: { p_token: string; p_session?: string }; Returns: Json };
       production_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       qbo_day_totals: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      reader_add: { Args: { p_ws: string; p_stripe_reader: string; p_label: string; p_device: string; p_serial: string; p_simulated: boolean }; Returns: string };
+      reader_remove: { Args: { p_reader: string }; Returns: undefined };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
       receive_stock: { Args: { p_item: string; p_qty: number; p_lot?: string; p_expires?: string; p_cost?: number }; Returns: string };
       reconcile_finish: { Args: { p_ws: string; p_account: string; p_date: string; p_balance: number; p_cleared: string[] }; Returns: string };
@@ -4527,6 +4739,7 @@ export type Database = {
       reconcile_view: { Args: { p_ws: string; p_account: string; p_date: string }; Returns: Json };
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
+      saved_card_set: { Args: { p_card: string; p_autopay: boolean; p_remove?: boolean }; Returns: undefined };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       set_idle_minutes: { Args: { p_ws: string; p_minutes: number }; Returns: undefined };
       set_require_mfa: { Args: { p_ws: string; p_on: boolean }; Returns: undefined };
@@ -4540,6 +4753,7 @@ export type Database = {
       storefront: { Args: { p_slug: string }; Returns: Json };
       stripe_event: { Args: { p_body: string; p_signature: string }; Returns: string };
       stripe_ready: { Args: never; Returns: boolean };
+      terminal_location_set: { Args: { p_ws: string; p_location: string }; Returns: undefined };
       ticket_action: { Args: { p_ticket: string; p_kind: string; p_data?: Json }; Returns: string };
       voice_book: { Args: { p_slug: string; p_key: string; p_call: string; p_data: Json }; Returns: Json };
       voice_cancel: { Args: { p_slug: string; p_key: string; p_call: string; p_appointment: string }; Returns: Json };

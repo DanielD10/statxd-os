@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { cancelFromPortal, leavePortal, messageFromPortal, unlockPortal } from "@/lib/act/sign";
+import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
 import { dateYear, money, phone as formatPhone, shortDate, time } from "@/lib/format";
 import { loadPortal, type PortalGate, type PortalView } from "@/lib/portal";
@@ -186,6 +187,20 @@ function Page({ token, v, cancelled }: { token: string; v: PortalView; cancelled
         ) : (
           <p className="quiet">{v.bills.length ? "You're all paid up. Thank you." : "No bills."}</p>
         )}
+        {v.autopay?.card ? (
+          <p className="portal-autopay">
+            {v.autopay.card.failing
+              ? `Autopay is stopped: the last charge to your ${cardName(v.autopay.card, false)} didn't go through.`
+              : v.autopay.card.autopay
+                ? `Autopay is on: bills are charged to your ${cardName(v.autopay.card, false)} on their due date.`
+                : `Your ${cardName(v.autopay.card, false)} is on file, with autopay off.`}{" "}
+            {v.pay ? <Link href={`/pay/${v.pay}#autopay`}>{v.autopay.card.failing ? "Update the card" : "Change it"}</Link> : null}
+          </p>
+        ) : v.autopay?.offered && v.pay ? (
+          <p className="portal-autopay">
+            <Link href={`/pay/${v.pay}#autopay`}>Pay automatically</Link>: save a card, and bills are charged on their due date.
+          </p>
+        ) : null}
         {bills.length ? (
           <table className="pay-bills">
             <tbody>

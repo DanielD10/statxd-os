@@ -413,14 +413,17 @@ end $$;
 
 create or replace function public.portal_view(p_token text, p_session text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare g jsonb; c public.contacts; w public.workspaces; pay text;
+declare g jsonb; c public.contacts; w public.workspaces; pay text; ap jsonb;
 begin
   g := app.portal_contact(p_token, p_session);
   if g is null or not g ? 'contact' then return g; end if;
   select * into c from public.contacts where id = (g ->> 'contact')::uuid;
   select * into w from public.workspaces where id = c.workspace_id;
-  -- Bills are paid through the same pay link as collections.
-  if exists (select 1 from public.invoices i where i.contact_id = c.id and i.status = 'open' and i.kind in ('invoice', 'sale') and i.total > i.paid) then
+  -- Autopay (app.portal_autopay, with the cards in 0025_cards).
+  ap := app.portal_autopay(w.id, c.id);
+  -- Bills are paid, and cards saved for autopay, through the same pay link as collections.
+  if coalesce((ap ->> 'offered')::boolean, false)
+     or exists (select 1 from public.invoices i where i.contact_id = c.id and i.status = 'open' and i.kind in ('invoice', 'sale') and i.total > i.paid) then
     insert into public.collection_accounts (workspace_id, contact_id) values (w.id, c.id) on conflict do nothing;
     select pay_token into pay from public.collection_accounts where workspace_id = w.id and contact_id = c.id;
     if pay is null then
@@ -429,7 +432,7 @@ begin
     end if;
   end if;
   return jsonb_build_object(
-    'first_name', c.first_name, 'lang', c.lang, 'pay', pay,
+    'first_name', c.first_name, 'lang', c.lang, 'pay', pay, 'autopay', ap,
     'business', jsonb_build_object('name', w.name, 'phone', w.phone, 'address', w.address, 'industry', w.industry, 'timezone', w.timezone, 'slug', w.slug, 'demo', w.is_demo,
                                    'books_online', w.public_page and app.books_online(w)),
     'upcoming', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'starts_at', a.starts_at, 'minutes', round(extract(epoch from a.ends_at - a.starts_at) / 60),
