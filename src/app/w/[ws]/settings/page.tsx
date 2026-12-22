@@ -8,6 +8,7 @@ import { WritingSettings } from "@/components/writing-settings";
 import { AutoTextSettings, PaymentSettings } from "@/components/texts-settings";
 import { ReceptionistSettings } from "@/components/receptionist-settings";
 import { CardSettings } from "@/components/card-settings";
+import { ErxSettings } from "@/components/erx-settings";
 import { SecuritySettings } from "@/components/security-settings";
 import { dateYear, when } from "@/lib/format";
 import { ROLE_LABEL, ROLES, type Role } from "@/lib/industry";
@@ -375,6 +376,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
 
           <PaymentSettings ctx={ctx} said={stripeSaid} />
           <CardSettings ctx={ctx} />
+          <ErxSettings ctx={ctx} />
 
           <section className="section">
             <div className="section-head">

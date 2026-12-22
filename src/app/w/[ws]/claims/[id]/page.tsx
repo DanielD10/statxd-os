@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { claimAction, postByHand, saveClaim } from "@/lib/act/claims";
+import { askInsurer } from "@/lib/act/clinic-connect";
 import { ClaimForm } from "@/components/claim-form";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Writing, WritingArea } from "@/components/writing";
@@ -42,6 +43,9 @@ type ClaimView = {
   payer_claim_number: string;
   denial: string;
   notes: string;
+  clearinghouse_ref: string;
+  status_note: string;
+  status_checked_at: string | null;
   provider_id: string | null;
   submitted_at: string | null;
   adjudicated_at: string | null;
@@ -291,10 +295,25 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                   </span>
                 </li>
               ) : null}
+              {c.clearinghouse_ref ? (
+                <li>
+                  <span>Clearinghouse reference</span>
+                  <span className="end small">{c.clearinghouse_ref}</span>
+                </li>
+              ) : null}
               {c.payer_claim_number ? (
                 <li>
                   <span>Insurer&rsquo;s number</span>
                   <span className="end small">{c.payer_claim_number}</span>
+                </li>
+              ) : null}
+              {c.status_note ? (
+                <li style={{ display: "block" }}>
+                  <span>Last word from the insurer</span>
+                  <p className="status-note">
+                    {c.status_note}
+                    {c.status_checked_at ? <span className="quiet small"> Asked {when(c.status_checked_at, ws.timezone)}.</span> : null}
+                  </p>
                 </li>
               ) : null}
               {c.patient_invoice_id ? (
@@ -322,6 +341,11 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                 {c.status === "ready" ? (
                   <ActionButton action={act("draft")} className="btn ghost">
                     Back to draft
+                  </ActionButton>
+                ) : null}
+                {["submitted", "accepted", "appealed", "denied", "partial"].includes(c.status) ? (
+                  <ActionButton action={askInsurer.bind(null, slug, c.id)} className="btn" busy="Asking…">
+                    Ask the insurer where it is
                   </ActionButton>
                 ) : null}
                 {c.status === "submitted" ? (

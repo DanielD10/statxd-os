@@ -1876,6 +1876,174 @@ describe("payroll taxes filed through Check", () => {
   });
 });
 
+describe("a clinic's connections: clearinghouse, e-prescribing, labs and video", () => {
+  const clinic = () => demo.clinic;
+  let desk = "";
+  beforeAll(async () => {
+    desk = (await one("select app.create_auth_user('front.labs@larkspur.example.com', 'desk-pass-12345', 'Front Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'front_desk', 'Front Desk')", [clinic().ws, desk]);
+  });
+
+  it("hands the coverage check what the insurer needs, and logs the look", async () => {
+    const pol = await one("select p.id, p.contact_id from public.insurance_policies p join public.contacts c on c.id = p.contact_id where c.workspace_id = $1 and p.active limit 1", [clinic().ws]);
+    const ask = (await as(desk, () => one("select public.eligibility_ask($1) r", [pol.id]))).r as Row;
+    expect(ask).toMatchObject({ contact_id: pol.contact_id, active: true, practice: { name: "Larkspur Family Medicine, PLLC" } });
+    expect(String(ask.payer_code)).toMatch(/\w+/);
+    expect((await one("select changed from public.audit_log where table_name = 'chart' and row_id = $1 order by id desc limit 1", [pol.contact_id])).changed).toEqual(["eligibility"]);
+    await expect(as(null, () => q("select public.eligibility_ask($1)", [pol.id]))).rejects.toThrow();
+  });
+
+  it("notes what the insurer says about a claim, and never sends one twice on a timeout", async () => {
+    const sent = await q("select id from public.claims where workspace_id = $1 and status = 'submitted' order by number limit 3", [clinic().ws]);
+    expect(sent.length).toBe(3);
+    const [a, b, c] = sent.map((r) => r.id as string);
+    await expect(as(desk, () => q("select public.claim_status_note($1, 'A2', '20', 'Accepted', '')", [a]))).rejects.toThrow(/Only billing/);
+    const words = await as(clinic().user, () => one("select public.claim_status_note($1, 'A2', '20', 'Accepted for processing', 'PCN7781') w", [a]));
+    expect(words.w).toBe("Received and accepted");
+    expect(await one("select status, payer_claim_number, status_note like 'Received and accepted%' noted from public.claims where id = $1", [a])).toEqual({ status: "accepted", payer_claim_number: "PCN7781", noted: true });
+    await as(clinic().user, () => q("select public.claim_status_note($1, 'A7', '562', 'Entity identifier missing', '')", [b]));
+    expect(await one("select status, denial from public.claims where id = $1", [b])).toEqual({ status: "rejected", denial: "Entity identifier missing" });
+    // No answer from the clearinghouse: it stays sent, with a note to ask before sending again.
+    await as(clinic().user, () => q("select public.claim_clearinghouse($1, null, '', 'timed out')", [c]));
+    expect((await one("select status from public.claims where id = $1", [c])).status).toBe("submitted");
+    expect((await one("select detail from public.claim_events where claim_id = $1 order by id desc limit 1", [c])).detail).toMatch(/ask the insurer before sending it again/);
+    await as(clinic().user, () => q("select public.claim_clearinghouse($1, false, '', 'Invalid subscriber ID')", [c]));
+    expect(await one("select status, denial from public.claims where id = $1", [c])).toEqual({ status: "rejected", denial: "Invalid subscriber ID" });
+  });
+
+  it("posts each payment file from the clearinghouse to the practice it pays, once", async () => {
+    const admin = (await one("select app.create_auth_user('ops.clearinghouse@statxd.example.com', 'ops5-pass-12345', 'Ops Five') id")).id as string;
+    await q("insert into public.platform_admins (user_id) values ($1)", [admin]);
+    const key = (await as(admin, () => one("select public.cron_key_setup() k"))).k as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Mesa Family Medicine', 'mesa-fm', 'clinic') returning id")).id as string;
+    await q("insert into public.billing_profiles (workspace_id, legal_name, npi, tin, clearinghouse) values ($1, 'Mesa Family Medicine PLLC', '1234567893', '74-1234567', 'stedi')", [ws]);
+    // The demo clinic sends through Stedi too, but it's never where a real payment goes.
+    const demoNpi = (await one("select npi, clearinghouse from public.billing_profiles where workspace_id = $1", [clinic().ws])) as { npi: string; clearinghouse: string };
+    expect(demoNpi.clearinghouse).toBe("stedi");
+    await q("update public.billing_profiles set npi = '1999999984' where workspace_id = $1", [clinic().ws]);
+    const remit = { payer_name: "Aetna", payer_code: "60054", trace: "EFT889", paid_on: "2026-12-20", amount: 80, claims: [{ claim_number: "4041", paid: 80 }], source_id: "tx_001" };
+    await expect(as(null, () => q("select public.remit_post_routed('wrong', '1234567893', '', $1)", [remit]))).rejects.toThrow(/Not allowed/);
+    const first = (await as(null, () => one("select public.remit_post_routed($1, '', '741234567', $2) r", [key, remit]))).r as Row;
+    expect(first).toMatchObject({ workspace_id: ws, posted: 0, unmatched: [{ claim_number: "4041" }] });
+    expect((await as(null, () => one("select public.remit_post_routed($1, '1234567893', '', $2) r", [key, remit]))).r).toMatchObject({ duplicate: true });
+    expect((await as(null, () => one("select public.remit_post_routed($1, '1999999984', '', $2) r", [key, { ...remit, source_id: "tx_002" }]))).r).toEqual({ unrouted: true });
+    expect((await one("select count(*)::int n from public.remittances where workspace_id = $1", [ws])).n).toBe(1);
+    const at = "2026-12-22T11:00:00+00:00";
+    await as(null, () => q("select public.clearinghouse_poll_save($1, $2, '')", [key, at]));
+    expect(new Date(String(((await as(null, () => one("select public.clearinghouse_poll_state($1) s", [key]))).s as Row).polled_until)).toISOString()).toBe("2026-12-22T11:00:00.000Z");
+    await q("update public.billing_profiles set npi = $2 where workspace_id = $1", [clinic().ws, demoNpi.npi]);
+  });
+
+  it("keeps lab results to providers, logs every look, and moves an order from ordered to signed off", async () => {
+    const queue = (await as(clinic().user, () => one("select public.labs_to_review($1) r", [clinic().ws]))).r as Row[];
+    expect(queue.length).toBe(2);
+    expect(queue[0]).toMatchObject({ critical: 1 });
+    expect((await as(desk, () => one("select public.labs_to_review($1) r", [clinic().ws]))).r).toEqual([]);
+    expect((await as(desk, () => q("select id from public.lab_results"))).length).toBe(0);
+    expect((await as(clinic().user, () => q("select id from public.lab_results"))).length).toBeGreaterThan(5);
+    const pt = queue[0].contact_id as string;
+    const seen = (await as(desk, () => one("select public.labs_for($1) r", [pt]))).r as Row[];
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[0].results).toBeNull();
+    expect((await one("select changed from public.audit_log where table_name = 'chart' and row_id = $1 and user_id = $2 order by id desc limit 1", [pt, desk])).changed).toEqual(["labs"]);
+    await expect(as(desk, () => q("select public.lab_order($1, $2)", [pt, { tests: [{ code: "4548-4", name: "Hemoglobin A1c" }] }]))).rejects.toThrow(/Only providers/);
+    const id = (await as(clinic().user, () => one("select public.lab_order($1, $2) id", [pt, { tests: [{ code: "4548-4", name: "Hemoglobin A1c" }, { code: "", name: "" }], diagnoses: ["e11.9 "], fasting: true }]))).id as string;
+    const o = await one("select number, status, tests, diagnoses from public.lab_orders where id = $1", [id]);
+    expect(o).toMatchObject({ status: "ordered", tests: [{ code: "4548-4", name: "Hemoglobin A1c" }], diagnoses: ["E11.9"] });
+    await as(desk, () => q("select public.lab_step($1, 'collected', 'QD1')", [id]));
+    await expect(as(desk, () => q("select public.lab_step($1, 'collected', '')", [id]))).rejects.toThrow(/can't go to that step/);
+    await as(desk, () => q("select public.lab_step($1, 'sent', '')", [id]));
+    expect(await as(desk, () => one("select public.lab_find($1, $2) id", [clinic().ws, o.number]))).toEqual({ id: null });
+    expect((await as(clinic().user, () => one("select public.lab_find($1, $2) id", [clinic().ws, o.number]))).id).toBe(id);
+    await expect(as(desk, () => q("select public.lab_results_add($1, $2)", [id, [{ name: "A1c", value: "8.1" }]]))).rejects.toThrow(/Only providers/);
+    const n = (await as(clinic().user, () => one("select public.lab_results_add($1, $2) n", [id, [{ name: "Hemoglobin A1c", value: "8.1", units: "%", ref_range: "<5.7", flag: "h" }, { name: "Note", value: "see comment", flag: "weird" }, { name: " " }]]))).n;
+    expect(n).toBe(2);
+    expect((await q("select flag from public.lab_results where order_id = $1 order by name", [id])).map((r) => r.flag)).toEqual(["H", "A"]);
+    expect((await one("select status, accession from public.lab_orders where id = $1", [id]))).toEqual({ status: "resulted", accession: "QD1" });
+    const req = (await as(desk, () => one("select public.lab_requisition($1) r", [id]))).r as Row;
+    expect(req).toMatchObject({ order: { number: o.number, status: "resulted" }, practice: { name: "Larkspur Family Medicine, PLLC" } });
+    expect((req.order as Row).review_note).toBeUndefined();
+    expect((await one("select changed from public.audit_log where table_name = 'chart' and row_id = $1 order by id desc limit 1", [pt])).changed).toEqual(["labs", "requisition"]);
+    await as(clinic().user, () => q("select public.lab_review($1, 'Up from 7.4. Start metformin; recheck in 3 months.')", [id]));
+    await expect(as(clinic().user, () => q("select public.lab_review($1, '')", [id]))).rejects.toThrow(/waiting on review/);
+    expect((await one("select status from public.lab_orders where id = $1", [id])).status).toBe("reviewed");
+  });
+
+  it("opens a video visit only around its time, and e-prescribing only for a provider with DoseSpot set up", async () => {
+    const appt = await one("select a.id, a.contact_id from public.appointments a where a.workspace_id = $1 and a.video and a.status = 'booked' order by a.starts_at limit 1", [clinic().ws]);
+    expect(appt).toBeTruthy();
+    // Moves the visit, to whichever provider is free then (the schedule allows no double booking).
+    const move = (from: string, minutes: number) =>
+      q(
+        `update public.appointments a set starts_at = t.s, ends_at = t.s + make_interval(mins => $3::int), staff_id = (
+           select st.id from public.staff st where st.workspace_id = a.workspace_id and st.active
+              and not exists (select 1 from public.appointments b where b.staff_id = st.id and b.id <> a.id and b.status <> 'cancelled'
+                                and tstzrange(b.starts_at, b.ends_at) && tstzrange(t.s, t.s + make_interval(mins => $3::int)))
+            order by st.name limit 1)
+          from (select now() + $2::interval as s) t where a.id = $1`,
+        [appt.id, from, minutes],
+      );
+    await move("10 minutes", 20);
+    const token = (await as(clinic().user, () => one("select public.video_link($1) t", [appt.id]))).t as string;
+    expect((await as(clinic().user, () => one("select public.video_link($1) t", [appt.id]))).t).toBe(token);
+    let view = (await as(null, () => one("select public.video_view($1) v", [token]))).v as Row;
+    expect(view).toMatchObject({ open: true, room: null });
+    await as(clinic().user, () => q("select public.video_room_set($1, 'Rk3xq9Lw2Ze7')", [appt.id]));
+    await as(clinic().user, () => q("select public.video_room_set($1, 'SomeOtherRoom')", [appt.id]));
+    view = (await as(null, () => one("select public.video_view($1) v", [token]))).v as Row;
+    expect(view).toMatchObject({ open: true, room: "Rk3xq9Lw2Ze7" });
+    await move("3 hours", 20);
+    view = (await as(null, () => one("select public.video_view($1) v", [token]))).v as Row;
+    expect(view).toMatchObject({ open: false, room: null });
+    expect((await as(null, () => one("select public.video_view('nope') v"))).v).toBeNull();
+    // The day-before and same-day reminders for a video visit carry its link.
+    const t2 = await one("select body, link_token from public.outbox where appointment_id = $1 and kind in ('reminder', 'soon') order by send_after limit 1", [appt.id]);
+    if (t2) {
+      expect(t2.link_token).toBe(`visit:${token}`);
+      expect(t2.body).toMatch(/(video visit: join here from 15 minutes before|Es por video: entre aquí desde 15 minutos antes): \{link\}$/);
+    }
+    // Booking a telehealth visit makes it a video visit.
+    const svc = (await one("select id from public.services where workspace_id = $1 and name = 'Telehealth visit'", [clinic().ws])).id;
+    const made = await one(
+      `insert into public.appointments (workspace_id, contact_id, service_id, staff_id, starts_at, ends_at, title)
+       select $1, $2, $3, s.id, t.at, t.at + interval '20 minutes', 'Follow-up'
+         from public.staff s, (select date_trunc('day', now()) + interval '61 days 15 hours 7 minutes' as at) t
+        where s.workspace_id = $1 and s.active
+          and not exists (select 1 from public.appointments a where a.staff_id = s.id and tstzrange(a.starts_at, a.ends_at) && tstzrange(t.at, t.at + interval '20 minutes'))
+        order by s.name limit 1 returning video`,
+      [clinic().ws, appt.contact_id, svc],
+    );
+    expect(made.video).toBe(true);
+    const soon = await q("select kind, body, link_token from public.outbox where appointment_id = (select id from public.appointments where workspace_id = $1 and service_id = $2 and title = 'Follow-up' order by created_at desc limit 1) and kind in ('reminder', 'soon')", [clinic().ws, svc]);
+    expect(soon.length).toBeGreaterThan(0);
+    for (const t of soon) expect(String(t.link_token)).toMatch(/^visit:[A-Za-z0-9_-]{24}$/);
+
+    await expect(as(desk, () => q("select public.erx_open($1)", [appt.contact_id]))).rejects.toThrow(/Only providers prescribe/);
+    await expect(as(clinic().user, () => q("select public.erx_open($1)", [appt.contact_id]))).rejects.toThrow(/isn't connected/);
+    await expect(as(desk, () => q("select public.erx_connect($1, '1234', 'sealed')", [clinic().ws]))).rejects.toThrow(/Only the owner/);
+    await as(clinic().user, () => q("select public.erx_connect($1, '1234', 'v1:sealed-key')", [clinic().ws]));
+    await expect(as(clinic().user, () => q("select public.erx_open($1)", [appt.contact_id]))).rejects.toThrow(/prescriber number/);
+    const me = await one("select id from public.staff where workspace_id = $1 and user_id = $2", [clinic().ws, clinic().user]);
+    if (me) await q("update public.staff set dosespot_user_id = '5678' where id = $1", [me.id]);
+    else await q("insert into public.staff (workspace_id, user_id, name, dosespot_user_id) values ($1, $2, 'Owner', '5678')", [clinic().ws, clinic().user]);
+    const open = (await as(clinic().user, () => one("select public.erx_open($1) r", [appt.contact_id]))).r as Row;
+    expect(open).toMatchObject({ clinic_id: "1234", clinic_key_sealed: "v1:sealed-key", user_id: "5678" });
+    expect((open.patient as Row).first_name).toBeTruthy();
+    expect((await one("select changed from public.audit_log where table_name = 'chart' and row_id = $1 order by id desc limit 1", [appt.contact_id])).changed).toEqual(["erx"]);
+    expect(await as(clinic().user, () => q("select clinic_id from public.erx_settings"))).toEqual([{ clinic_id: "1234" }]);
+    expect(await as(desk, () => q("select clinic_id from public.erx_settings"))).toEqual([]);
+  });
+
+  it("holds real patient data back from each vendor until its agreement is signed", async () => {
+    const ws = (await one("insert into public.workspaces (name, slug, industry, phi_enabled) values ('Live Clinic', 'live-clinic', 'clinic', true) returning id")).id as string;
+    await q("update public.vendor_agreements set status = 'needed', signed_on = null where vendor in ('stedi', 'dosespot', 'daily')");
+    expect(await one("select app.phi_ok($1, 'clearinghouse') c, app.phi_ok($1, 'erx') e, app.phi_ok($1, 'video') v, app.phi_ok($2, 'erx') d", [ws, clinic().ws])).toEqual({ c: false, e: false, v: false, d: true });
+    await q("update public.vendor_agreements set status = 'signed', signed_on = current_date where vendor = 'dosespot'");
+    expect(await one("select app.phi_ok($1, 'erx') e, app.phi_ok($1, 'video') v", [ws])).toEqual({ e: true, v: false });
+    expect((await as(clinic().user, () => one("select public.baa_ready() r"))).r).toMatchObject({ erx: true, video: false, clearinghouse: false });
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

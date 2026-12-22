@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { postPayments } from "@/lib/act/claims";
-import { ActionForm, Submit } from "@/components/forms";
+import { fetchPayments } from "@/lib/act/clinic-connect";
+import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { demo835, type DemoRemitClaim } from "@/lib/claims/x12";
 import { money, plural, shortDate } from "@/lib/format";
 import { loadWorkspace, requireRole } from "@/lib/workspace";
@@ -19,10 +20,12 @@ export default async function Files({ params, searchParams }: { params: Promise<
   if (ws.industry !== "clinic") redirect(base);
   requireRole(ctx, ["owner", "manager", "billing"]);
 
-  const [{ data: batches }, { data: remits }] = await Promise.all([
+  const [{ data: batches }, { data: remits }, { data: profile }] = await Promise.all([
     supabase.from("claim_batches").select("id, number, created_at, claim_count, total").eq("workspace_id", ws.id).order("number", { ascending: false }).limit(60),
     supabase.from("remittances").select("id, payer_name, trace, paid_on, amount, claim_count, posted_at").eq("workspace_id", ws.id).order("posted_at", { ascending: false }).limit(60),
+    supabase.from("billing_profiles").select("clearinghouse").eq("workspace_id", ws.id).maybeSingle(),
   ]);
+  const direct = profile?.clearinghouse === "stedi";
 
   let sampleText = "";
   let sampleNote = "";
@@ -44,15 +47,32 @@ export default async function Files({ params, searchParams }: { params: Promise<
             <Link href={`${base}/claims`}>Claims</Link>
           </p>
           <h1>Claim and payment files</h1>
-          <p className="lede">Claims go to your clearinghouse as 837P files. Insurers answer with 835 payment files; post one here and every claim in it updates itself.</p>
+          <p className="lede">
+            {direct
+              ? "Claims go straight to the clearinghouse, and insurers' payment files come back each morning on their own. You can also bring them in now, or post a file by hand."
+              : "Claims go to your clearinghouse as 837P files. Insurers answer with 835 payment files; post one here and every claim in it updates itself."}
+          </p>
         </div>
       </div>
 
       <div className="cols">
         <div style={{ minWidth: 0 }}>
+          {direct ? (
+            <section className="section">
+              <div className="section-head">
+                <h2>Payments from the clearinghouse</h2>
+                <span className="aside">Checked every morning</span>
+              </div>
+              <p className="small">Payment files waiting at the clearinghouse for this practice post themselves: claims paid, write-offs taken, and what patients owe sent to their bills.</p>
+              <ActionButton action={fetchPayments.bind(null, slug)} className="btn" busy="Checking…">
+                Bring them in now
+              </ActionButton>
+            </section>
+          ) : null}
+
           <section className="section">
             <div className="section-head">
-              <h2>Post a payment file</h2>
+              <h2>{direct ? "Post a payment file by hand" : "Post a payment file"}</h2>
               {ws.is_demo ? (
                 <Link href={`${base}/claims/files?sample=1`} className="aside">
                   Fill in a sample from the demo

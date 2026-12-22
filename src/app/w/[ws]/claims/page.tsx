@@ -43,7 +43,7 @@ export default async function Claims({ params, searchParams }: { params: Promise
   requireRole(ctx, ["owner", "manager", "billing", "provider"]);
   const canBill = role !== "provider";
 
-  const [{ data: queue }, { data: rows }] = await Promise.all([
+  const [{ data: queue }, { data: rows }, { data: profile }] = await Promise.all([
     supabase.rpc("coding_queue", { p_ws: ws.id }),
     supabase
       .from("claims")
@@ -52,7 +52,9 @@ export default async function Claims({ params, searchParams }: { params: Promise
       .neq("status", "void")
       .order("number", { ascending: false })
       .limit(1000),
+    supabase.from("billing_profiles").select("clearinghouse").eq("workspace_id", ws.id).maybeSingle(),
   ]);
+  const direct = profile?.clearinghouse === "stedi";
   const toCode = ((queue as Queue | null) ?? []).slice().reverse();
   const claims = (rows ?? []) as unknown as ClaimRow[];
   const name = (c: ClaimRow) => (c.contact ? `${c.contact.first_name} ${c.contact.last_name}` : "Unknown");
@@ -193,8 +195,10 @@ export default async function Claims({ params, searchParams }: { params: Promise
               </div>
               <ActionForm action={sendClaims.bind(null, slug)} reset={false}>
                 <p>
-                  {plural(ready.length, "claim")} to {plural(readyTo, "insurer")}, {money(ready.reduce((s, c) => s + c.charge, 0))} in charges. They go out together in one
-                  file; your clearinghouse sorts them by insurer.
+                  {plural(ready.length, "claim")} to {plural(readyTo, "insurer")}, {money(ready.reduce((s, c) => s + c.charge, 0))} in charges.{" "}
+                  {direct
+                    ? "Each goes straight to the clearinghouse, which checks it and sends it on to the insurer. Any it turns away come back here to fix."
+                    : "They go out together in one file; your clearinghouse sorts them by insurer."}
                 </p>
                 <details className="fold">
                   <summary>{canBill ? "See or untick claims" : "See the claims"}</summary>
@@ -202,7 +206,7 @@ export default async function Claims({ params, searchParams }: { params: Promise
                 </details>
                 {canBill ? (
                   <div className="form-foot">
-                    <Submit busy="Writing the file…">Send the ticked claims</Submit>
+                    <Submit busy={direct ? "Sending…" : "Writing the file…"}>{direct ? "Send to the clearinghouse" : "Send the ticked claims"}</Submit>
                   </div>
                 ) : null}
               </ActionForm>

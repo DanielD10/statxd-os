@@ -678,6 +678,7 @@ begin
   perform app.seed_books(ws);
   perform app.seed_portal(ws);
   perform app.seed_cards(ws);
+  if w.industry = 'clinic' then perform app.seed_clinic_connect(ws); end if;
 end $$;
 
 create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)

@@ -47,3 +47,9 @@ export const loadPortal = cache(async (token: string) => {
   const { data } = await supabasePublic().rpc("portal_view", { p_token: token, p_session: (await portalSession(token)) as string });
   return data as unknown as PortalView | PortalGate | null;
 });
+
+/** Each upcoming video visit's link, by appointment, once the page is open. */
+export async function portalVideos(token: string) {
+  const { data } = await supabasePublic().rpc("portal_videos", { p_token: token, p_session: (await portalSession(token)) as string });
+  return (data ?? {}) as Record<string, string>;
+}

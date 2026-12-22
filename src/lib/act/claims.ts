@@ -3,8 +3,11 @@
 import { done, maybe, must, text, type Result } from "@/lib/actions";
 import type { Json } from "@/lib/database.types";
 import { run } from "@/lib/act/run";
+import { agreements, phiAllowed } from "@/lib/baa";
 import { build837, parse835, type ExportData } from "@/lib/claims/x12";
 import type { Role } from "@/lib/industry";
+import { readAck, StediError, stediReady, submitClaimX12 } from "@/lib/stedi";
+import type { Ctx } from "@/lib/workspace";
 
 const BILLING: Role[] = ["owner", "manager", "billing"];
 
@@ -87,13 +90,66 @@ export async function sendClaims(slug: string, fd: FormData): Promise<Result> {
     async ({ supabase, ws, base }) => {
       const ids = fd.getAll("claim").map(String).filter(Boolean);
       if (!ids.length) return { error: "Tick the claims to send.", at: Date.now() };
+      const { data: bp } = await supabase.from("billing_profiles").select("clearinghouse").eq("workspace_id", ws.id).maybeSingle();
+      const direct = bp?.clearinghouse === "stedi";
+      if (direct && !ws.is_demo) {
+        if (!stediReady()) return { error: "The clearinghouse isn't switched on yet. Switch Claims, Setup back to sending files, or wait for StatXD to connect it.", at: Date.now() };
+        if (!phiAllowed(ws, (await agreements(supabase)).clearinghouse)) return { error: "Claims go to the clearinghouse once StatXD's agreement with Stedi is signed.", at: Date.now() };
+      }
       const b = must(await supabase.rpc("claims_submit", { p_ws: ws.id, p_ids: ids })) as { id: string; number: number; count: number };
       const data = must(await supabase.rpc("claim_export", { p_batch: b.id })) as unknown as ExportData;
       must(await supabase.rpc("batch_file", { p_batch: b.id, p_file: build837(data) }));
-      return done(`Batch ${b.number}: ${b.count} ${b.count === 1 ? "claim" : "claims"} in the file. Download it and upload it to your clearinghouse.`, `${base}/claims/files#batch-${b.number}`);
+      if (!direct) {
+        return done(`Batch ${b.number}: ${b.count} ${b.count === 1 ? "claim" : "claims"} in the file. Download it and upload it to your clearinghouse.`, `${base}/claims/files#batch-${b.number}`);
+      }
+      const { taken, turned, unsure } = await toClearinghouse(supabase, ws, b, data);
+      const words = [
+        `Sent ${taken} ${taken === 1 ? "claim" : "claims"} to the clearinghouse.`,
+        turned ? `${turned} came straight back to fix: ${turned === 1 ? "it's" : "they're"} under Needs attention.` : "",
+        unsure ? `${unsure} got no answer: ask the insurer about ${unsure === 1 ? "it" : "them"} before sending again.` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return !taken && (turned || unsure) ? { error: words, at: Date.now(), go: `${base}/claims` } : done(words, `${base}/claims`);
     },
     BILLING,
   );
+}
+
+/** Each claim of a batch goes to Stedi on its own, so one bad claim can't hold up the rest. */
+async function toClearinghouse(supabase: Ctx["supabase"], ws: Ctx["ws"], b: { id: string; number: number }, data: ExportData) {
+  const { data: rows } = await supabase.from("claims").select("id, number").eq("batch_id", b.id);
+  const idOf = new Map((rows ?? []).map((r) => [r.number, r.id]));
+  let taken = 0;
+  let turned = 0;
+  let unsure = 0;
+  for (const c of data.claims) {
+    const id = idOf.get(c.number);
+    if (!id) continue;
+    let ok: boolean | null = true;
+    let ref = "";
+    let message = "";
+    if (ws.is_demo) {
+      ref = `DEMO-${b.number}-${c.number}`;
+    } else {
+      try {
+        const r = await submitClaimX12(build837({ ...data, claims: [c] }), `statxd-${id}-${b.number}`);
+        const ack = readAck(r.x12);
+        ok = ack.ok;
+        message = ack.message;
+        ref = r.claimReference?.correlationId || r.controlNumber || "";
+      } catch (e) {
+        // The clearinghouse checked it and said no (4xx), or never answered (timeout, 5xx).
+        ok = e instanceof StediError && e.status >= 400 && e.status < 500 ? false : null;
+        message = e instanceof Error ? e.message : "";
+      }
+    }
+    must(await supabase.rpc("claim_clearinghouse", { p_claim: id, p_ok: ok as boolean, p_ref: ref, p_message: message }));
+    if (ok) taken++;
+    else if (ok === false) turned++;
+    else unsure++;
+  }
+  return { taken, turned, unsure };
 }
 
 /** An 835 from the clearinghouse, read and posted claim by claim. */
@@ -169,6 +225,7 @@ export async function saveProfile(slug: string, fd: FormData): Promise<Result> {
           receiver_name: text(fd, "receiver_name"),
           test_mode: fd.get("test_mode") === "on",
           self_pay_discount: Number(text(fd, "self_pay_discount") || 0),
+          clearinghouse: fd.get("clearinghouse") === "stedi" ? "stedi" : "file",
         }),
       );
       return "Billing details saved.";

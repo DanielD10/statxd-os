@@ -6,7 +6,7 @@ import { cancelFromPortal, leavePortal, messageFromPortal, unlockPortal } from "
 import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
 import { dateYear, money, phone as formatPhone, shortDate, time } from "@/lib/format";
-import { loadPortal, type PortalGate, type PortalView } from "@/lib/portal";
+import { loadPortal, portalVideos, type PortalGate, type PortalView } from "@/lib/portal";
 
 // The link is the key to the page: it isn't indexed, and it isn't passed on to the sites it links to.
 export const metadata: Metadata = { title: "Your page", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -19,7 +19,8 @@ export default async function Me({ params, searchParams }: { params: Promise<{ t
   const v = await loadPortal(token);
   if (!v) notFound();
   if (!("upcoming" in v)) return <Gate token={token} g={v} />;
-  return <Page token={token} v={v} cancelled={!!cancelled} />;
+  const videos = v.upcoming.length ? await portalVideos(token) : {};
+  return <Page token={token} v={v} cancelled={!!cancelled} videos={videos} />;
 }
 
 /** A clinic's page asks for the patient's birth date before it shows anything. */
@@ -80,7 +81,7 @@ function Gate({ token, g }: { token: string; g: PortalGate }) {
   );
 }
 
-function Page({ token, v, cancelled }: { token: string; v: PortalView; cancelled: boolean }) {
+function Page({ token, v, cancelled, videos }: { token: string; v: PortalView; cancelled: boolean; videos: Record<string, string> }) {
   const b = v.business;
   const tz = b.timezone;
   const clinic = b.industry === "clinic";
@@ -143,10 +144,16 @@ function Page({ token, v, cancelled }: { token: string; v: PortalView; cancelled
                 <span>
                   <strong>{day(a.starts_at)}</strong> at {time(a.starts_at, tz)}
                   <span className="sub">
+                    {videos[a.id] ? "Video visit: " : ""}
                     {a.what}
                     {a.with ? ` with ${a.with}` : ""}
                     {a.minutes ? `, ${a.minutes} minutes` : ""}
                   </span>
+                  {videos[a.id] ? (
+                    <Link className="btn small portal-join" href={`/visit/${videos[a.id]}`}>
+                      Join the video visit
+                    </Link>
+                  ) : null}
                 </span>
                 {a.can_cancel ? (
                   <ActionButton action={cancelFromPortal.bind(null, token, a.id)} className="btn ghost small" busy="Cancelling…" confirm={`Cancel your ${day(a.starts_at)} appointment?`}>

@@ -93,12 +93,30 @@ function Status({ result }: { result: Result }) {
         {shown.error ?? shown.ok}
       </p>
       {shown.link ? <CopyLink url={shown.link} /> : null}
-      {shown.links?.map((l) => (
-        <div key={l.url} className="copy-labeled">
-          <span className="small quiet">{l.label}</span>
-          <CopyLink url={l.url} label={l.label} />
-        </div>
-      ))}
+      <Links links={shown.links} />
+    </>
+  );
+}
+
+/** Links an action hands back: one to open now, or one to copy and send. */
+function Links({ links }: { links?: { label: string; url: string; open?: boolean }[] }) {
+  if (!links?.length) return null;
+  return (
+    <>
+      {links.map((l) =>
+        l.open ? (
+          <p key={l.url} className="open-link">
+            <a className="btn" href={l.url} target="_blank" rel="noopener noreferrer">
+              {l.label}
+            </a>
+          </p>
+        ) : (
+          <div key={l.url} className="copy-labeled">
+            <span className="small quiet">{l.label}</span>
+            <CopyLink url={l.url} label={l.label} />
+          </div>
+        ),
+      )}
     </>
   );
 }
@@ -132,8 +150,8 @@ export function ActionButton({
           start(async () => {
             const r = await action();
             setResult(r);
-            // A success says so for a few seconds, then gets out of the way; an error stays.
-            if (r?.ok) setTimeout(() => setResult((now) => (now === r ? null : now)), 4000);
+            // A success says so for a few seconds, then gets out of the way; an error, or a link to use, stays.
+            if (r?.ok && !r.links?.length) setTimeout(() => setResult((now) => (now === r ? null : now)), 4000);
             if (r?.go) router.push(r.go);
           });
         }}
@@ -145,14 +163,21 @@ export function ActionButton({
   );
 }
 
-/** What a one-button action says back. */
+/** What a one-button action says back, with any link it handed over. */
 function ButtonNote({ result }: { result: Result }) {
   if (!result) return null;
   return (
-    <span className={`status ${result.error ? "error" : "ok"}`} role={result.error ? "alert" : "status"}>
-      {" "}
-      {result.error ?? result.ok}
-    </span>
+    <>
+      <span className={`status ${result.error ? "error" : "ok"}`} role={result.error ? "alert" : "status"}>
+        {" "}
+        {result.error ?? result.ok}
+      </span>
+      {result.links?.length ? (
+        <span className="button-links">
+          <Links links={result.links} />
+        </span>
+      ) : null}
+    </>
   );
 }
 

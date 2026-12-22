@@ -21,9 +21,9 @@ type Outcome = { status: "sent" | "logged" | "held" | "failed" | "skipped"; note
 
 /** The text as it goes out: pay links and the booking page filled in. */
 export function fill(row: Pick<Claimed, "body" | "link_token" | "workspace">, site = siteUrl()): string {
-  // A link token is a pay link, unless it names a form to fill out (sign:).
+  // A link token is a pay link, unless it names a form to fill out (sign:) or a video visit (visit:).
   const t = row.link_token ?? "";
-  const link = !t ? site : t.startsWith("sign:") ? `${site}/sign/${t.slice(5)}` : `${site}/pay/${t}`;
+  const link = !t ? site : t.startsWith("sign:") ? `${site}/sign/${t.slice(5)}` : t.startsWith("visit:") ? `${site}/visit/${t.slice(6)}` : `${site}/pay/${t}`;
   return row.body.replaceAll("{link}", link).replaceAll("{book}", `${site}/p/${row.workspace.slug}`);
 }
 

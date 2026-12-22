@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { book, finishAppt, setApptStatus } from "@/lib/act/schedule";
+import { startVideo, textVideoLink } from "@/lib/act/clinic-connect";
 import { addToWaitlist, removeFromWaitlist } from "@/lib/act/collections";
 import { DaySheet, type SheetAppt } from "@/components/daysheet";
 import { ApptTag } from "@/components/bits";
@@ -24,7 +25,7 @@ export default async function Schedule({ params, searchParams }: { params: Promi
     supabase.from("staff").select("id, name, title, color").eq("workspace_id", ws.id).eq("bookable", true).eq("active", true).order("created_at"),
     supabase
       .from("appointments")
-      .select("id, staff_id, starts_at, ends_at, status, title, price, invoice_id, source, notes, confirmed_at, contact:contacts(id, first_name, last_name, phone), service:services(id, name, minutes)")
+      .select("id, staff_id, starts_at, ends_at, status, title, price, invoice_id, source, notes, confirmed_at, video, contact:contacts(id, first_name, last_name, phone), service:services(id, name, minutes)")
       .eq("workspace_id", ws.id)
       .gte("starts_at", start.toISOString())
       .lt("starts_at", end.toISOString())
@@ -132,6 +133,24 @@ export default async function Schedule({ params, searchParams }: { params: Promi
                   </span>
                 </li>
                 {sel.notes ? <li className="quiet">{sel.notes}</li> : null}
+                {sel.video && sel.status !== "completed" && sel.status !== "cancelled" ? (
+                  <li className="video-line">
+                    <span>
+                      Video visit
+                      <span className="sub">The room opens 15 minutes before. The patient&rsquo;s link works only around the visit.</span>
+                    </span>
+                    <span className="end video-actions">
+                      <ActionButton action={startVideo.bind(null, slug, sel.id)} className="btn small" busy="Opening…">
+                        Open the room
+                      </ActionButton>
+                      {sel.contact?.phone ? (
+                        <ActionButton action={textVideoLink.bind(null, slug, sel.id)} className="linkish small" busy="Texting…">
+                          Text them the link
+                        </ActionButton>
+                      ) : null}
+                    </span>
+                  </li>
+                ) : null}
               </ul>
               <div className="actions" style={{ marginTop: 14 }}>
                 {sel.status !== "completed" && sel.status !== "cancelled" ? (

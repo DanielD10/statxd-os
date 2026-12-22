@@ -77,6 +77,10 @@ async function attention(ctx: Awaited<ReturnType<typeof loadWorkspace>>): Promis
     const n = Number((data as { refills?: number } | null)?.refills ?? 0);
     if (n) out.refills = n;
   }
+  if (ws.industry === "clinic" && ["owner", "provider"].includes(ctx.role)) {
+    const { count } = await supabase.from("lab_orders").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("status", "resulted");
+    if (count) out.labs = count;
+  }
   if (ws.industry === "clinic" && ["owner", "manager", "billing"].includes(ctx.role)) {
     const { data } = await supabase.rpc("billing_counts", { p_ws: ws.id });
     const b = (data as { to_code?: number; attention?: number } | null) ?? {};

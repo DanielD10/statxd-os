@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { chart, decideRefill, note, stopMedication } from "@/lib/act/clinic";
+import { checkCoverage, prescribe } from "@/lib/act/clinic-connect";
+import { LabsSection } from "@/components/labs";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { NoteReadiness, TrackedInput, Writing, WritingArea } from "@/components/writing";
 import { age, dateYear, fullName, money, phone, qty, shortDate, when } from "@/lib/format";
@@ -251,6 +253,7 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
               ))}
             </datalist>
           </section>
+          {c.role !== "billing" ? <LabsSection ctx={ctx} slug={slug} contactId={id} problems={activeProblems.map((x) => x.icd10).filter(Boolean)} /> : null}
         </div>
 
         <aside>
@@ -373,6 +376,9 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
               <section className="section">
                 <div className="section-head">
                   <h2>Medications</h2>
+                  <ActionButton action={prescribe.bind(null, slug, id)} className="linkish small" busy="Opening…">
+                    Prescribe electronically
+                  </ActionButton>
                 </div>
                 <ul className="lines">
                   {(c.medications ?? []).map((m) => (
@@ -611,8 +617,15 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                   </div>
                   {i.eligibility_note && i.active ? <p className="small quiet">{i.eligibility_note}</p> : null}
                   {i.active ? (
+                    <p className="coverage-ask">
+                      <ActionButton action={checkCoverage.bind(null, slug, id, i.id)} className="btn small ghost" busy="Asking the insurer…">
+                        Check coverage now
+                      </ActionButton>
+                    </p>
+                  ) : null}
+                  {i.active ? (
                     <details className="fold">
-                      <summary>Record a coverage check</summary>
+                      <summary>Record a check made another way</summary>
                       <ActionForm action={act("eligibility")}>
                         <input type="hidden" name="policy_id" value={i.id} />
                         <div className="grid-2">

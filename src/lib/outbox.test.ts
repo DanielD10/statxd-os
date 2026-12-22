@@ -23,6 +23,8 @@ describe("texts going out", () => {
   it("fills in the pay link and the booking page", () => {
     expect(fill(row(), "https://os.statxd.com")).toBe("Caliche Roofing: your balance of $420.00 is past due. Pay here: https://os.statxd.com/pay/tok_tok_tok_tok_tok_tok_");
     expect(fill(row({ body: "Book it here: {book}" }), "https://os.statxd.com")).toBe("Book it here: https://os.statxd.com/p/caliche-roofing");
+    expect(fill(row({ body: "Sign here: {link}", link_token: "sign:abcabcabcabcabcabcabcabc" }), "https://os.statxd.com")).toBe("Sign here: https://os.statxd.com/sign/abcabcabcabcabcabcabcabc");
+    expect(fill(row({ body: "Join here: {link}", link_token: "visit:abcabcabcabcabcabcabcabc" }), "https://os.statxd.com")).toBe("Join here: https://os.statxd.com/visit/abcabcabcabcabcabcabcabc");
   });
 
   it("never sends from a demo, to someone who said STOP, or a clinic's texts without the agreements", async () => {

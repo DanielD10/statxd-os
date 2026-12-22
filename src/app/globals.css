@@ -4553,3 +4553,235 @@ fieldset[disabled] .import-drop {
 .check-run p {
   margin: 0;
 }
+
+/* ─────────────── labs, video visits, links to open ─────────────── */
+
+.open-link {
+  margin: 8px 0 0;
+}
+
+.button-links {
+  display: block;
+}
+
+.button-links .open-link {
+  margin-top: 6px;
+}
+
+.lab-order .note-head {
+  margin-bottom: 4px;
+}
+
+.lab-dates {
+  margin: 0 0 10px;
+}
+
+.lab-results td {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.lab-results tr.abnormal td:first-child,
+.lab-results tr.abnormal td.num {
+  font-weight: 620;
+}
+
+.lab-results td > .sub {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-3);
+  font-weight: 420;
+}
+
+.lab-flag {
+  color: var(--danger);
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.lab-critical {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.review-note {
+  margin: 10px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid #b9dcc8;
+}
+
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: baseline;
+}
+
+.lab-actions > details[open] {
+  flex-basis: 100%;
+}
+
+.lab-actions > a {
+  margin-top: 10px;
+}
+
+.lab-entry {
+  display: grid;
+  grid-template-columns: minmax(140px, 2fr) minmax(70px, 1fr) minmax(60px, 0.8fr) minmax(80px, 1fr) minmax(96px, 1fr);
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.lab-entry input,
+.lab-entry select {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .lab-entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lab-entry > span.small {
+    display: none;
+  }
+  .lab-entry > input[name="name"] {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
+}
+
+.lab-picks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px 14px;
+}
+
+.lab-picks legend {
+  font-size: 14px;
+  font-weight: 560;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.checks-row {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.video-line {
+  align-items: flex-start;
+}
+
+.video-actions {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.status-note {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
+.requisition {
+  max-width: 760px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  padding: 28px 32px;
+}
+
+.requisition h1 {
+  margin-top: 0;
+}
+
+.requisition dl {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 6px 16px;
+  margin: 0 0 18px;
+}
+
+.requisition dt {
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+.requisition dd {
+  margin: 0;
+}
+
+.req-number {
+  font-size: 30px;
+  font-weight: 700;
+  font-stretch: var(--wide);
+  letter-spacing: 0.02em;
+}
+
+@media print {
+  .requisition {
+    border: 0;
+    padding: 0;
+    max-width: none;
+  }
+}
+
+.visit-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.visit-frame {
+  width: 100%;
+  height: min(78vh, 760px);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: #0f1720;
+}
+
+.coverage-ask {
+  margin: 8px 0 0;
+}
+
+.choice-set {
+  border: 0;
+  margin: 4px 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.choice-set legend {
+  font-size: 14px;
+  font-weight: 560;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.choice-set .check {
+  align-items: flex-start;
+}
+
+.choice-set .check > span {
+  display: grid;
+  gap: 2px;
+}
+
+.visit-tips {
+  margin: 14px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.portal-join {
+  display: inline-block;
+  margin-top: 8px;
+}

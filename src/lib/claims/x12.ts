@@ -174,7 +174,18 @@ export type RemitClaim = {
   adjustments: RemitAdjustment[];
   lines: RemitLine[];
 };
-export type Remit = { payer_name: string; payer_code: string; trace: string; paid_on: string | null; amount: number; method: string; claims: RemitClaim[] };
+export type Remit = {
+  payer_name: string;
+  payer_code: string;
+  trace: string;
+  paid_on: string | null;
+  amount: number;
+  method: string;
+  claims: RemitClaim[];
+  // Who was paid: the practice's NPI and tax ID, which route a clearinghouse's file to the right practice.
+  payee_npi?: string;
+  payee_tin?: string;
+};
 
 const num = (s: string | undefined) => (s ? Number(s) : 0);
 const isoDate = (s: string | undefined) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
@@ -196,6 +207,7 @@ export function parse835(text: string): Remit {
   let claim: RemitClaim | null = null;
   let line: RemitLine | null = null;
   let inPayer = false;
+  let inPayee = false;
   const cas = (s: string[]): RemitAdjustment[] => {
     const adj: RemitAdjustment[] = [];
     for (let i = 2; i + 1 < s.length; i += 3) if (s[i]) adj.push({ group: s[1], reason: s[i], amount: num(s[i + 1]) });
@@ -213,17 +225,24 @@ export function parse835(text: string): Remit {
         break;
       case "N1":
         inPayer = s[1] === "PR";
+        inPayee = s[1] === "PE";
         if (inPayer) {
           out.payer_name = s[2] ?? "";
           if (s[3] === "XV" || s[3] === "PI") out.payer_code = s[4] ?? "";
         }
+        if (inPayee) {
+          if (s[3] === "XX") out.payee_npi = s[4] ?? "";
+          if (s[3] === "FI") out.payee_tin = s[4] ?? "";
+        }
         break;
       case "REF":
         if (inPayer && s[1] === "2U" && !claim) out.payer_code = s[2] ?? out.payer_code;
+        if (inPayee && s[1] === "TJ" && !claim) out.payee_tin = s[2] ?? out.payee_tin;
         if (line && s[1] === "6R") line.line_no = Number(s[2]) || undefined;
         break;
       case "CLP":
         inPayer = false;
+        inPayee = false;
         line = null;
         claim = { claim_number: s[1] ?? "", status_code: s[2] ?? "", charge: num(s[3]), paid: num(s[4]), patient_resp: num(s[5]), payer_claim_number: s[7] ?? "", patient: "", adjustments: [], lines: [] };
         out.claims.push(claim);

@@ -44,6 +44,7 @@ export const INDUSTRY: Record<Industry, Config> = {
       { href: "schedule", label: "Schedule" },
       { href: "people", label: "Patients" },
       { href: "refills", label: "Refills", roles: ["owner", "provider", "front_desk", "billing"] },
+      { href: "labs", label: "Labs", roles: ["owner", "provider", "front_desk"] },
       { href: "claims", label: "Claims", roles: ["owner", "manager", "billing", "provider"] },
       { href: "inventory", label: "Inventory" },
       { href: "billing", label: "Patient bills", roles: MONEY },

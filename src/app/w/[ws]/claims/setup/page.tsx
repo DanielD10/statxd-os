@@ -90,11 +90,28 @@ export default async function Setup({ params, searchParams }: { params: Promise<
                 <input name="zip" defaultValue={p?.zip ?? ""} placeholder="78229-3801" />
               </label>
             </div>
+            <fieldset className="choice-set">
+              <legend>How claims go out</legend>
+              <label className="check">
+                <input type="radio" name="clearinghouse" value="stedi" defaultChecked={p?.clearinghouse === "stedi"} />
+                <span>
+                  Straight to the clearinghouse
+                  <span className="hint">StatXD sends each claim through Stedi, checks where it stands with the insurer, and posts payments each morning. No files to move.</span>
+                </span>
+              </label>
+              <label className="check">
+                <input type="radio" name="clearinghouse" value="file" defaultChecked={p?.clearinghouse !== "stedi"} />
+                <span>
+                  As files for your own clearinghouse
+                  <span className="hint">Download each batch, upload it to them, and post the payment files they send back.</span>
+                </span>
+              </label>
+            </fieldset>
             <div className="grid-3">
               <label className="field">
                 Your clearinghouse ID
                 <input name="submitter_id" defaultValue={p?.submitter_id ?? ""} />
-                <span className="hint">They give you this</span>
+                <span className="hint">For files: they give you this</span>
               </label>
               <label className="field">
                 Clearinghouse receiver ID
