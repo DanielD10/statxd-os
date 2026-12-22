@@ -150,8 +150,36 @@ function Doc({ v }: { v: NonNullable<Awaited<ReturnType<typeof loadSign>>> }) {
           </tr>
         </tfoot>
       </table>
+      {s.contract ? (
+        <p className="sign-notes">
+          The contract so far is {money(Number(s.contract.before))}. With this change order it comes to <strong>{money(Number(s.contract.after))}</strong>.
+        </p>
+      ) : null}
+      {s.schedule?.length ? (
+        <div className="sign-schedule">
+          <h3>How it&rsquo;s paid</h3>
+          <table className="pay-bills">
+            <tbody>
+              {s.schedule.map((p, i) => (
+                <tr key={i}>
+                  <td>
+                    {p.title}
+                    <span className="sub">
+                      {DUE[p.due] ?? p.due}, {Number(p.percent)}%
+                    </span>
+                  </td>
+                  <td className="num">{money(Number(p.amount))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {Number(s.retainage) ? <p className="small">{Number(s.retainage)}% of each payment is held back as retainage and paid when the work is complete.</p> : null}
+        </div>
+      ) : null}
       {s.notes && s.notes.trim() !== (s.job ?? "").trim() ? <p className="sign-notes">{s.notes}</p> : null}
       {s.body ? <p className="sign-terms one">{s.body}</p> : null}
     </section>
   );
 }
+
+const DUE: Record<string, string> = { signing: "Due at signing", start: "Due when work starts", milestone: "Due at a milestone", completion: "Due at completion" };

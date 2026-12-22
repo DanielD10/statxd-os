@@ -1876,6 +1876,121 @@ describe("payroll taxes filed through Check", () => {
   });
 });
 
+describe("a contractor's jobs: photos, payment schedules and change orders", () => {
+  const JPG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCrRRRXkHuH/9k=";
+  const co = () => demo.contractor;
+  let crew = "";
+  beforeAll(async () => {
+    crew = (await one("select app.create_auth_user('crew.photos@caliche.example.com', 'crew-pass-12345', 'Crew Lead') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'staff', 'Crew Lead')", [co().ws, crew]);
+  });
+
+  it("keeps job photos with the job, shows them only to the business, and shares them one by one", async () => {
+    const job = await one("select id, contact_id from public.jobs where workspace_id = $1 and stage = 'in_progress' order by number limit 1", [co().ws]);
+    const id = (await as(crew, () => one("select public.photo_add($1, 'before', ' Ridge before tear-off ', 4, 3, $2, $2) id", [job.id, JPG]))).id as string;
+    await expect(as(crew, () => q("select public.photo_add($1, 'before', '', 4, 3, $2, $2)", [job.id, Buffer.from("not a jpeg").toString("base64")]))).rejects.toThrow(/JPEG/);
+    await expect(as(crew, () => q("select public.photo_add($1, 'before', '', 4, 3, '%%%', '%%%')", [job.id]))).rejects.toThrow(/didn't come through/);
+    expect(await as(crew, () => one("select caption, stage, shared, by_name from public.job_photos where id = $1", [id]))).toEqual({ caption: "Ridge before tear-off", stage: "before", shared: false, by_name: "Crew Lead" });
+    await expect(as(crew, () => q("select bytes from public.job_photos where id = $1", [id]))).rejects.toThrow(/permission denied/);
+    expect((await as(crew, () => one("select public.photo_get($1, true) b", [id]))).b).toBe(JPG);
+    expect((await as(demo.clinic.user, () => one("select public.photo_get($1) b", [id]))).b).toBeNull();
+    // Someone else on the crew can't change or remove it; the owner can.
+    const other = (await one("select app.create_auth_user('crew.two@caliche.example.com', 'crew-pass-12345', 'Crew Two') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'staff', 'Crew Two')", [co().ws, other]);
+    await expect(as(other, () => q("select public.photo_set($1, 'after', 'mine now', true)", [id]))).rejects.toThrow(/Only whoever took it/);
+    await expect(as(other, () => q("select public.photo_remove($1)", [id]))).rejects.toThrow(/Only whoever took it/);
+    // Shared photos show on the customer's own page, and only theirs.
+    const token = (await as(co().user, () => one("select public.portal_link($1, $2) t", [co().ws, job.contact_id]))).t as string;
+    expect((await as(null, () => one("select public.portal_photos($1) p", [token]))).p).toEqual([]);
+    expect((await as(null, () => one("select public.portal_photo($1, null, $2) b", [token, id]))).b).toBeNull();
+    await as(co().user, () => q("select public.photo_set($1, '', null, true)", [id]));
+    expect((await one("select caption, stage from public.job_photos where id = $1", [id]))).toEqual({ caption: "Ridge before tear-off", stage: "before" });
+    const shown = (await as(null, () => one("select public.portal_photos($1) p", [token]))).p as Row[];
+    expect(shown).toMatchObject([{ id, caption: "Ridge before tear-off", stage: "before" }]);
+    expect((await as(null, () => one("select public.portal_photo($1, null, $2, true) b", [token, id]))).b).toBe(JPG);
+    const stranger = await one("select id from public.contacts where workspace_id = $1 and id <> $2 order by created_at limit 1", [co().ws, job.contact_id]);
+    const theirs = (await as(co().user, () => one("select public.portal_link($1, $2) t", [co().ws, stranger.id]))).t as string;
+    expect((await as(null, () => one("select public.portal_photo($1, null, $2) b", [theirs, id]))).b).toBeNull();
+    expect((await one("select changed from public.audit_log where table_name = 'job_photos' and row_id = $1 and action = 'update' order by id desc limit 1", [id])).changed).toEqual(["shared"]);
+    await as(crew, () => q("select public.photo_remove($1)", [id]));
+    expect((await one("select count(*)::int n from public.job_photos where id = $1", [id])).n).toBe(0);
+  });
+
+  it("bills a contract in parts: the deposit at signing, each draw in order, retainage held and released at the end", async () => {
+    const job = (await one("insert into public.jobs (workspace_id, contact_id, title, stage) select $1, id, 'Clinic suite remodel', 'estimating' from public.contacts where workspace_id = $1 order by created_at limit 1 returning id, contact_id", [co().ws])) as Row;
+    const est = (await one("insert into public.invoices (workspace_id, kind, contact_id, job_id, status, tax_rate) values ($1, 'estimate', $2, $3, 'open', 0) returning id", [co().ws, job.contact_id, job.id])).id as string;
+    await q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'labor', 'Demo, framing, drywall and finish', 1, 10000.01)", [co().ws, est]);
+    const parts = [
+      { title: "Deposit", due: "signing", percent: 33.33 },
+      { title: "Framing inspection passed", due: "milestone", percent: 33.33 },
+      { title: "Final walk-through", due: "completion", percent: 33.34 },
+    ];
+    await expect(as(co().user, () => q("select public.schedule_set($1, $2, 0)", [est, parts.slice(0, 2)]))).rejects.toThrow(/add up to 66.66 percent/);
+    await expect(as(co().user, () => q("select public.schedule_set($1, $2, 25)", [est, parts]))).rejects.toThrow(/between 0 and 20/);
+    await expect(as(crew, () => q("select public.schedule_set($1, $2, 10)", [est, parts]))).rejects.toThrow(/Not allowed/);
+    await as(co().user, () => q("select public.schedule_set($1, $2, 10)", [est, parts]));
+    const amounts = await q("select a.amount from app.milestone_amounts($1) a join public.payment_milestones m on m.id = a.milestone_id order by m.position", [est]);
+    expect(amounts.map((r) => Number(r.amount))).toEqual([3333.0, 3333.0, 3334.01]);
+    // Sent to sign, the customer sees the schedule.
+    const sent = (await as(co().user, () => one("select public.estimate_send($1, $2) r", [co().ws, est]))).r as Row;
+    const snap = (await one("select snapshot from public.form_requests where id = $1", [sent.id])).snapshot as Row;
+    expect(snap).toMatchObject({ retainage: 10, schedule: [{ title: "Deposit", due: "signing", amount: 3333 }, { amount: 3333 }, { amount: 3334.01 }] });
+    expect(String(snap.body)).toMatch(/paid on the schedule above/);
+    // Accepted: only the deposit is billed, less retainage, and the job's value is the contract.
+    const dep = (await as(co().user, () => one("select public.invoice_from_estimate($1) id", [est]))).id as string;
+    expect(await one("select status from public.invoices where id = $1", [est])).toEqual({ status: "accepted" });
+    expect(Number((await one("select total from public.invoices where id = $1", [dep])).total)).toBe(2999.7);
+    expect((await q("select role, unit_price, description from public.invoice_lines where invoice_id = $1 order by role", [dep])).map((r) => [r.role, Number(r.unit_price), r.description])).toEqual([
+      ["draw", 3333, "Deposit: 33.33% of the $10,000.01 contract (part 1 of 3)"],
+      ["retainage", -333.3, "Retainage held, 10%, paid at the end"],
+    ]);
+    expect(Number((await one("select value from public.jobs where id = $1", [job.id])).value)).toBe(10000.01);
+    await expect(as(co().user, () => q("select public.schedule_set($1, '[]', 0)", [est]))).rejects.toThrow(/already accepted/);
+    const ms = await q("select id from public.payment_milestones where estimate_id = $1 order by position", [est]);
+    await expect(as(co().user, () => q("select public.milestone_bill($1)", [ms[0].id]))).rejects.toThrow(/already billed/);
+    await expect(as(co().user, () => q("select public.milestone_bill($1)", [ms[2].id]))).rejects.toThrow(/in order/);
+    await expect(as(co().user, () => q("select public.retainage_release($1)", [est]))).rejects.toThrow(/Bill every part first/);
+    await as(co().user, () => q("select public.milestone_bill($1)", [ms[1].id]));
+    await as(co().user, () => q("select public.milestone_bill($1)", [ms[2].id]));
+    let c = (await as(co().user, () => one("select public.contract_view($1) c", [job.id]))).c as Row;
+    expect({ original: Number(c.original), billed: Number(c.billed), held: Number(c.held) }).toEqual({ original: 10000.01, billed: 10000.01, held: 1000 });
+    const rel = (await as(co().user, () => one("select public.retainage_release($1) id", [est]))).id as string;
+    expect(Number((await one("select total from public.invoices where id = $1", [rel])).total)).toBe(1000);
+    await expect(as(co().user, () => q("select public.retainage_release($1)", [est]))).rejects.toThrow(/already billed/);
+    c = (await as(co().user, () => one("select public.contract_view($1) c", [job.id]))).c as Row;
+    expect({ billed: Number(c.billed), released: Number(c.released) }).toEqual({ billed: 10000.01, released: 1000 });
+    // Every draw plus the retainage comes to the contract, to the cent.
+    expect(Number((await one("select sum(total) s from public.invoices where job_id = $1 and kind = 'invoice'", [job.id])).s)).toBe(10000.01);
+
+    // A change order shows the customer what the contract comes to, bills in full, and adds to the job.
+    const ch = (await one("insert into public.invoices (workspace_id, kind, contact_id, job_id, status, tax_rate, change_order) values ($1, 'estimate', $2, $3, 'open', 0, true) returning id", [co().ws, job.contact_id, job.id])).id as string;
+    await q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'labor', 'Add a sink to the break room', 1, 1850)", [co().ws, ch]);
+    await expect(as(co().user, () => q("select public.schedule_set($1, $2, 0)", [ch, parts]))).rejects.toThrow(/billed when it's accepted/);
+    const s2 = (await as(co().user, () => one("select public.estimate_send($1, $2) r", [co().ws, ch]))).r as Row;
+    const snap2 = (await one("select snapshot from public.form_requests where id = $1", [s2.id])).snapshot as Row;
+    expect(snap2.contract).toEqual({ before: 10000.01, after: 11850.01 });
+    expect(String(snap2.body)).toMatch(/brings the contract to \$11,850\.01/);
+    await as(co().user, () => q("select public.invoice_from_estimate($1)", [ch]));
+    c = (await as(co().user, () => one("select public.contract_view($1) c", [job.id]))).c as Row;
+    expect({ changes: Number(c.changes), billed: Number(c.billed) }).toEqual({ changes: 1850, billed: 11850.01 });
+    expect(Number((await one("select value from public.jobs where id = $1", [job.id])).value)).toBe(11850.01);
+  });
+
+  it("seeds the demo with a job billed in parts and a change order out for signature", async () => {
+    const j = await one(
+      "select j.id from public.jobs j join public.invoices e on e.job_id = j.id join public.payment_milestones m on m.estimate_id = e.id where j.workspace_id = $1 and j.title <> 'Clinic suite remodel' group by j.id",
+      [co().ws],
+    );
+    const c = (await as(co().user, () => one("select public.contract_view($1) c", [j.id]))).c as Row;
+    const sched = c.schedule as Row[];
+    expect(sched.length).toBe(3);
+    expect(sched[0], JSON.stringify(sched[0])).toMatchObject({ due: "signing", invoice_status: "paid" });
+    expect(sched[1].invoice_id).toBeNull();
+    expect(Number(c.pending_changes)).toBeGreaterThan(0);
+    expect((await one("select count(*)::int n from public.form_requests f join public.invoices i on i.id = f.invoice_id where i.job_id = $1 and i.change_order and f.status = 'sent'", [j.id])).n).toBe(1);
+  });
+});
+
 describe("a clinic's connections: clearinghouse, e-prescribing, labs and video", () => {
   const clinic = () => demo.clinic;
   let desk = "";

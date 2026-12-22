@@ -108,7 +108,14 @@ export async function acceptEstimate(slug: string, id: string) {
   return run(
     slug,
     async ({ supabase, base }) => {
+      const { count } = await supabase.from("payment_milestones").select("id", { count: "exact", head: true }).eq("estimate_id", id);
       const inv = must(await supabase.rpc("invoice_from_estimate", { p_estimate: id }));
+      if (count) {
+        // Paid in parts: what's due at signing is billed now, the rest from the job as the work gets there.
+        if (inv) return done("Accepted. The part due at signing is billed: here's that invoice.", `${base}/billing/${inv}`);
+        const { data: est } = await supabase.from("invoices").select("job_id").eq("id", id).single();
+        return done("Accepted. Bill each part from the job as the work gets there.", est?.job_id ? `${base}/jobs/${est.job_id}#contract` : `${base}/billing/${id}`);
+      }
       return done("Accepted. Here's the invoice.", `${base}/billing/${inv}`);
     },
     MONEY,

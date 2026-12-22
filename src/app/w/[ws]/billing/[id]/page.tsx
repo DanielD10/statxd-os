@@ -10,6 +10,9 @@ import { chargeCardOnFile, readerCancel, readerCharge, readerPoll, readerRetry, 
 import { ReaderCharge } from "@/components/reader-charge";
 import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
+import { ScheduleEditor } from "@/components/schedule-editor";
+import { DUE_LABEL } from "@/components/job-contract";
+import { setSchedule } from "@/lib/act/jobs";
 import { stripeTestMode } from "@/lib/stripe";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
@@ -41,6 +44,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
       : Promise.resolve({ data: null }),
   ]);
   const signReq = signing?.[0] ?? null;
+  // An estimate's payment schedule; a change order's place in the contract.
+  const [{ data: parts }, { data: agreedRows }] =
+    inv.kind === "estimate"
+      ? await Promise.all([
+          supabase.from("payment_milestones").select("id, position, title, due, percent, invoice_id").eq("estimate_id", id).order("position"),
+          inv.change_order && inv.job_id
+            ? supabase.from("invoices").select("total").eq("job_id", inv.job_id).eq("kind", "estimate").eq("status", "accepted").neq("id", id)
+            : Promise.resolve({ data: null }),
+        ])
+      : [{ data: null }, { data: null }];
+  const agreed = (agreedRows ?? []).reduce((s, r) => s + Number(r.total), 0);
   const takesCards = inv.kind !== "estimate" && inv.status === "open" && Number(inv.total) - Number(inv.paid) > 0;
   const [{ data: readers }, { data: card }] = takesCards
     ? await Promise.all([
@@ -183,6 +197,59 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
               </tfoot>
             </table>
           </div>
+
+          {isEstimate && !inv.change_order && (editable || parts?.length) ? (
+            <section className="section" id="schedule">
+              <div className="section-head">
+                <h2>How it&rsquo;s paid</h2>
+                <span className="aside">{editable ? "Part of what they sign" : "As agreed"}</span>
+              </div>
+              {editable ? (
+                <ScheduleEditor
+                  save={setSchedule.bind(null, slug, id)}
+                  total={Number(inv.total)}
+                  initial={(parts ?? []).map((p) => ({ title: p.title, due: p.due, percent: String(Number(p.percent)) }))}
+                  retainage={Number(inv.retainage_pct)}
+                />
+              ) : (
+                <>
+                  <ol className="lines schedule-list">
+                    {(parts ?? []).map((p) => (
+                      <li key={p.id}>
+                        <span>
+                          {p.title}
+                          <span className="sub">{DUE_LABEL[p.due]}</span>
+                        </span>
+                        <span className="end">
+                          {Number(p.percent)}%{" "}
+                          {p.invoice_id ? (
+                            <Link className="small" href={`${base}/billing/${p.invoice_id}`}>
+                              billed
+                            </Link>
+                          ) : (
+                            <span className="small quiet">not billed yet</span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  {Number(inv.retainage_pct) ? <p className="small quiet">{Number(inv.retainage_pct)}% of each part is held back as retainage until the end.</p> : null}
+                  {inv.job ? (
+                    <p className="small">
+                      <Link href={`${base}/jobs/${inv.job.id}#contract`}>Bill the next part from the job</Link>
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </section>
+          ) : null}
+
+          {isEstimate && inv.change_order && inv.job ? (
+            <p className="small change-note">
+              A change order is billed in full when it&rsquo;s accepted. The contract is {money(agreed)} now
+              {inv.status === "accepted" ? `, ${money(agreed)} with this change in it` : `; this makes it ${money(agreed + Number(inv.total))}`}.
+            </p>
+          ) : null}
 
           {editable ? (
             <section className="section">

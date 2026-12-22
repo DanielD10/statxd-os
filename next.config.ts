@@ -9,11 +9,22 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
+// A video visit runs in Daily's frame, which needs the camera and microphone the rest of the site turns off.
+const daily = ['"https://*.daily.co"', process.env.DAILY_DOMAIN ? `"https://${process.env.DAILY_DOMAIN}.daily.co"` : ""].filter(Boolean).join(" ");
+const visitPolicy = `camera=(self ${daily}), microphone=(self ${daily}), display-capture=(self ${daily}), autoplay=(self ${daily}), fullscreen=(self ${daily}), geolocation=()`;
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Job photos are shrunk in the browser first; this leaves room for one at a time.
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/visit/:path*", headers: [{ key: "Permissions-Policy", value: visitPolicy }] },
+    ];
   },
 };
 

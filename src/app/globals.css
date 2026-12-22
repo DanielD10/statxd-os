@@ -4785,3 +4785,210 @@ fieldset[disabled] .import-drop {
   display: inline-block;
   margin-top: 8px;
 }
+
+/* ─────────────── contracts, payment schedules, job photos ─────────────── */
+
+.contract-sums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px 20px;
+  margin: 4px 0 16px;
+}
+
+.contract-sums dt {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.contract-sums dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.contract-sums dd .sub {
+  display: block;
+  font-size: 13px;
+  font-weight: 420;
+  color: var(--ink-3);
+}
+
+.sub-head {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 6px 0 8px;
+}
+
+.ledger td .sub {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+
+.schedule-rows {
+  display: grid;
+  gap: 6px;
+}
+
+.schedule-rows > span {
+  display: none;
+}
+
+.schedule-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 2.2fr) minmax(130px, 1.3fr) 86px minmax(90px, 0.9fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.schedule-row input,
+.schedule-row select {
+  min-width: 0;
+  width: 100%;
+}
+
+.schedule-row .pct {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.schedule-row .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .schedule-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .schedule-row > input[name="title"] {
+    grid-column: 1 / -1;
+  }
+}
+
+.schedule-foot {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.schedule-list {
+  margin: 0;
+}
+
+.photo-upload {
+  margin-bottom: 14px;
+}
+
+.photo-group h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+}
+
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+.photo-grid li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.photo-link {
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--rule);
+}
+
+.photo-link img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-grid li.shared .photo-link {
+  outline: 2px solid #2f7d55;
+  outline-offset: 2px;
+}
+
+.photo-caption {
+  margin: 0;
+  font-size: 14px;
+}
+
+.photo-meta .small {
+  margin: 0;
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+}
+
+.photo-actions > details[open] {
+  flex-basis: 100%;
+}
+
+.linkish.danger {
+  color: var(--danger);
+}
+
+.sign-schedule {
+  margin-top: 18px;
+}
+
+.sign-schedule h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+
+.portal-photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.portal-photos img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 6px;
+  display: block;
+}
+
+.portal-photos p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.change-note {
+  margin: 14px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--rule);
+}

@@ -6,7 +6,7 @@ import { cancelFromPortal, leavePortal, messageFromPortal, unlockPortal } from "
 import { cardName } from "@/lib/card-text";
 import { REQUEST_STATUS } from "@/lib/forms";
 import { dateYear, money, phone as formatPhone, shortDate, time } from "@/lib/format";
-import { loadPortal, portalVideos, type PortalGate, type PortalView } from "@/lib/portal";
+import { loadPortal, portalPhotos, portalVideos, type PortalGate, type PortalPhoto, type PortalView } from "@/lib/portal";
 
 // The link is the key to the page: it isn't indexed, and it isn't passed on to the sites it links to.
 export const metadata: Metadata = { title: "Your page", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -19,8 +19,8 @@ export default async function Me({ params, searchParams }: { params: Promise<{ t
   const v = await loadPortal(token);
   if (!v) notFound();
   if (!("upcoming" in v)) return <Gate token={token} g={v} />;
-  const videos = v.upcoming.length ? await portalVideos(token) : {};
-  return <Page token={token} v={v} cancelled={!!cancelled} videos={videos} />;
+  const [videos, photos] = await Promise.all([v.upcoming.length ? portalVideos(token) : Promise.resolve({}), v.business.industry === "contractor" ? portalPhotos(token) : Promise.resolve([])]);
+  return <Page token={token} v={v} cancelled={!!cancelled} videos={videos} photos={photos} />;
 }
 
 /** A clinic's page asks for the patient's birth date before it shows anything. */
@@ -81,7 +81,7 @@ function Gate({ token, g }: { token: string; g: PortalGate }) {
   );
 }
 
-function Page({ token, v, cancelled, videos }: { token: string; v: PortalView; cancelled: boolean; videos: Record<string, string> }) {
+function Page({ token, v, cancelled, videos, photos }: { token: string; v: PortalView; cancelled: boolean; videos: Record<string, string>; photos: PortalPhoto[] }) {
   const b = v.business;
   const tz = b.timezone;
   const clinic = b.industry === "clinic";
@@ -129,6 +129,23 @@ function Page({ token, v, cancelled, videos }: { token: string; v: PortalView; c
                 <Link className="btn small" href={`/sign/${f.token}`}>
                   {f.kind === "estimate" ? "Review" : "Fill out"}
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {photos.length ? (
+        <section className="portal-part">
+          <h2>Photos from your job</h2>
+          <ul className="portal-photos">
+            {photos.map((p) => (
+              <li key={p.id}>
+                <a href={`/me/${token}/photos/${p.id}`} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- served from our own route behind the page's gate */}
+                  <img src={`/me/${token}/photos/${p.id}?size=thumb`} alt={p.caption || `Photo from ${p.job}`} width={p.width} height={p.height} loading="lazy" />
+                </a>
+                <p>{p.caption || p.job}</p>
               </li>
             ))}
           </ul>

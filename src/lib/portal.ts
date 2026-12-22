@@ -53,3 +53,11 @@ export async function portalVideos(token: string) {
   const { data } = await supabasePublic().rpc("portal_videos", { p_token: token, p_session: (await portalSession(token)) as string });
   return (data ?? {}) as Record<string, string>;
 }
+
+export type PortalPhoto = { id: string; job: string; stage: string; caption: string; width: number; height: number; taken_at: string };
+
+/** The photos a business shared from this customer's jobs. */
+export async function portalPhotos(token: string) {
+  const { data } = await supabasePublic().rpc("portal_photos", { p_token: token, p_session: (await portalSession(token)) as string });
+  return (data ?? []) as unknown as PortalPhoto[];
+}

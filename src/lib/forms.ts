@@ -53,6 +53,10 @@ export type Snapshot = {
   subtotal?: number;
   tax?: number;
   total?: number;
+  // How an estimate is paid, and where a change order leaves the contract.
+  schedule?: { title: string; due: string; percent: number; amount: number }[];
+  retainage?: number;
+  contract?: { before: number; after: number } | null;
 };
 
 export const REQUEST_STATUS: Record<string, string> = {

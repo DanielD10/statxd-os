@@ -6,7 +6,10 @@ import { InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { Writing, WritingArea } from "@/components/writing";
 import { fullName, money, phone, shortDate, units, when } from "@/lib/format";
-import { has } from "@/lib/industry";
+import { can, has } from "@/lib/industry";
+import { MONEY } from "@/lib/act/run";
+import { JobContract } from "@/components/job-contract";
+import { JobPhotos } from "@/components/job-photos";
 import { loadWorkspace } from "@/lib/workspace";
 import { writingSetup } from "@/lib/writing/setup";
 import { stagesFor } from "../../_today/contractor";
@@ -127,6 +130,10 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
               {!docs?.length ? <li className="quiet">No estimate yet. Start one, and accepting it makes the invoice.</li> : null}
             </ul>
           </section>
+
+          <JobContract ctx={ctx} slug={slug} jobId={id} canBill={can(ctx.role, MONEY)} />
+
+          <JobPhotos ctx={ctx} slug={slug} jobId={id} customer={job.contact?.first_name ?? null} />
 
           <section className="section">
             <div className="section-head">

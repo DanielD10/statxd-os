@@ -2200,6 +2200,7 @@ export type Database = {
           unit_price: number;
           taxable: boolean;
           item_id: string | null;
+          role: string | null;
         };
         Insert: {
           id?: string;
@@ -2211,6 +2212,7 @@ export type Database = {
           unit_price?: number;
           taxable?: boolean;
           item_id?: string | null;
+          role?: string | null;
         };
         Update: {
           id?: string;
@@ -2222,6 +2224,7 @@ export type Database = {
           unit_price?: number;
           taxable?: boolean;
           item_id?: string | null;
+          role?: string | null;
         };
         Relationships: [
           { foreignKeyName: "invoice_lines_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
@@ -2250,6 +2253,9 @@ export type Database = {
           created_at: string;
           opening: boolean;
           change_order: boolean;
+          retainage_pct: number;
+          retainage_invoice_id: string | null;
+          milestone_id: string | null;
         };
         Insert: {
           id?: string;
@@ -2271,6 +2277,9 @@ export type Database = {
           created_at?: string;
           opening?: boolean;
           change_order?: boolean;
+          retainage_pct?: number;
+          retainage_invoice_id?: string | null;
+          milestone_id?: string | null;
         };
         Update: {
           id?: string;
@@ -2292,10 +2301,15 @@ export type Database = {
           created_at?: string;
           opening?: boolean;
           change_order?: boolean;
+          retainage_pct?: number;
+          retainage_invoice_id?: string | null;
+          milestone_id?: string | null;
         };
         Relationships: [
           { foreignKeyName: "invoices_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
           { foreignKeyName: "invoices_job_fk"; columns: ["job_id"]; isOneToOne: false; referencedRelation: "jobs"; referencedColumns: ["id"] },
+          { foreignKeyName: "invoices_milestone_fk"; columns: ["milestone_id"]; isOneToOne: false; referencedRelation: "payment_milestones"; referencedColumns: ["id"] },
+          { foreignKeyName: "invoices_retainage_invoice_id_fkey"; columns: ["retainage_invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
           { foreignKeyName: "invoices_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
@@ -2354,6 +2368,57 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "items_supplier_id_fkey"; columns: ["supplier_id"]; isOneToOne: false; referencedRelation: "suppliers"; referencedColumns: ["id"] },
           { foreignKeyName: "items_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      job_photos: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          job_id: string;
+          stage: string;
+          caption: string;
+          width: number;
+          height: number;
+          bytes: string;
+          thumb: string;
+          shared: boolean;
+          taken_at: string;
+          taken_by: string | null;
+          by_name: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          job_id: string;
+          stage?: string;
+          caption?: string;
+          width: number;
+          height: number;
+          bytes: string;
+          thumb: string;
+          shared?: boolean;
+          taken_at?: string;
+          taken_by?: string | null;
+          by_name?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          job_id?: string;
+          stage?: string;
+          caption?: string;
+          width?: number;
+          height?: number;
+          bytes?: string;
+          thumb?: string;
+          shared?: boolean;
+          taken_at?: string;
+          taken_by?: string | null;
+          by_name?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "job_photos_job_id_fkey"; columns: ["job_id"]; isOneToOne: false; referencedRelation: "jobs"; referencedColumns: ["id"] },
+          { foreignKeyName: "job_photos_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       jobs: {
@@ -3463,6 +3528,43 @@ export type Database = {
         };
         Relationships: [
           { foreignKeyName: "payers_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      payment_milestones: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          estimate_id: string;
+          position: number;
+          title: string;
+          due: string;
+          percent: number;
+          invoice_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          estimate_id: string;
+          position: number;
+          title: string;
+          due?: string;
+          percent: number;
+          invoice_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          estimate_id?: string;
+          position?: number;
+          title?: string;
+          due?: string;
+          percent?: number;
+          invoice_id?: string | null;
+        };
+        Relationships: [
+          { foreignKeyName: "payment_milestones_estimate_id_fkey"; columns: ["estimate_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
+          { foreignKeyName: "payment_milestones_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
+          { foreignKeyName: "payment_milestones_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
       payment_plans: {
@@ -4889,6 +4991,7 @@ export type Database = {
       collection_action: { Args: { p_ws: string; p_contact: string; p_kind: string; p_data?: Json }; Returns: string };
       collections: { Args: { p_ws: string }; Returns: Json };
       complete_appointment: { Args: { p_appt: string }; Returns: string };
+      contract_view: { Args: { p_job: string }; Returns: Json };
       create_invite: { Args: { p_ws: string; p_email: string; p_role: Database["public"]["Enums"]["member_role"] }; Returns: string };
       create_workspace: { Args: { p_name: string; p_industry: Database["public"]["Enums"]["industry"]; p_slug: string; p_owner_email: string }; Returns: Json };
       cron_key_made: { Args: never; Returns: string };
@@ -4934,6 +5037,7 @@ export type Database = {
       mark_no_charge: { Args: { p_encounter: string }; Returns: undefined };
       mfa_gate: { Args: { p_slug: string }; Returns: Json };
       mfa_members: { Args: { p_ws: string }; Returns: Json };
+      milestone_bill: { Args: { p_milestone: string }; Returns: string };
       money_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       my_pay: { Args: { p_ws: string }; Returns: Json };
       my_workspaces: { Args: never; Returns: Json };
@@ -4950,9 +5054,15 @@ export type Database = {
       pay_stub_view: { Args: { p_stub: string }; Returns: Json };
       pay_view: { Args: { p_token: string }; Returns: Json };
       payroll_report: { Args: { p_ws: string; p_year: number; p_quarter?: number }; Returns: Json };
+      photo_add: { Args: { p_job: string; p_stage: string; p_caption: string; p_width: number; p_height: number; p_bytes: string; p_thumb: string }; Returns: string };
+      photo_get: { Args: { p_photo: string; p_thumb?: boolean }; Returns: string };
+      photo_remove: { Args: { p_photo: string }; Returns: undefined };
+      photo_set: { Args: { p_photo: string; p_stage: string; p_caption: string; p_shared: boolean }; Returns: undefined };
       portal_cancel: { Args: { p_token: string; p_session: string; p_appointment: string }; Returns: undefined };
       portal_link: { Args: { p_ws: string; p_contact: string }; Returns: string };
       portal_message: { Args: { p_token: string; p_session: string; p_body: string }; Returns: undefined };
+      portal_photo: { Args: { p_token: string; p_session: string; p_photo: string; p_thumb?: boolean }; Returns: string };
+      portal_photos: { Args: { p_token: string; p_session?: string }; Returns: Json };
       portal_reset: { Args: { p_ws: string; p_contact: string }; Returns: string };
       portal_unlock: { Args: { p_token: string; p_dob: string }; Returns: Json };
       portal_videos: { Args: { p_token: string; p_session?: string }; Returns: Json };
@@ -4969,7 +5079,9 @@ export type Database = {
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       remit_post_routed: { Args: { p_key: string; p_npi: string; p_tin: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
+      retainage_release: { Args: { p_estimate: string }; Returns: string };
       saved_card_set: { Args: { p_card: string; p_autopay: boolean; p_remove?: boolean }; Returns: undefined };
+      schedule_set: { Args: { p_estimate: string; p_items: Json; p_retainage: number }; Returns: undefined };
       set_check_webhook_key: { Args: { p_key: string }; Returns: undefined };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       set_idle_minutes: { Args: { p_ws: string; p_minutes: number }; Returns: undefined };
