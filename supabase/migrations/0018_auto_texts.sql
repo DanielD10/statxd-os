@@ -342,6 +342,8 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare ws uuid; result jsonb;
 begin
   if not app.cron_ok(p_key) then raise exception 'Not allowed'; end if;
+  -- Visit transcripts nobody finished with are deleted on the same clock (the scribe, 0031).
+  perform app.scribe_tidy();
   for ws in select workspace_id from public.collection_settings where reminders_on loop
     perform app.plan_collections(ws);
   end loop;

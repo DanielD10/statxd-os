@@ -8,7 +8,9 @@ import type { Proposal } from "@/lib/aide/converse";
 import { deliver } from "@/lib/aide/deliver";
 import { agreements, aiAllowed } from "@/lib/baa";
 import { aideSystem, aideTools } from "@/lib/aide/tools";
-import { loadWorkspace } from "@/lib/workspace";
+import { money, plural, shortDate } from "@/lib/format";
+import { siteUrl } from "@/lib/site";
+import { loadWorkspace, type Ctx } from "@/lib/workspace";
 
 /** Sends what someone wrote to a customer, and keeps it in the conversation either way. */
 async function sendTo(slug: string, contactId: string, body: string, channel: "sms" | "email") {
@@ -66,20 +68,52 @@ export async function connectPhoneLine(slug: string): Promise<Result> {
   );
 }
 
-/** AIDE's draft of a reply to a conversation, for a person to read, change and send. */
-export async function draftReply(slug: string, contactId: string): Promise<{ draft?: string; error?: string }> {
+type Owed = {
+  balance: number;
+  bills: { late: number }[];
+  account: { stage: string; promised_amount?: number | null; promised_on?: string | null; agency?: string };
+  plan: { installment: number; every: string; next_due: string; next_amount: number; behind: boolean; done: boolean } | null;
+};
+const EVERY: Record<string, string> = { week: "a week", "2weeks": "every two weeks", month: "a month" };
+
+/** What someone owes, in a few sentences AIDE can work from, for the roles that may see it. */
+async function owed(ctx: Ctx, contactId: string): Promise<string> {
+  const { supabase, ws, role } = ctx;
+  if (!["owner", "manager", "billing", "front_desk"].includes(role)) return "";
+  const { data } = await supabase.rpc("collection_account", { p_ws: ws.id, p_contact: contactId });
+  const a = data as unknown as Owed | null;
+  const balance = Number(a?.balance ?? 0);
+  if (!a || balance <= 0) return "";
+  const late = a.bills[0]?.late ?? 0;
+  const out = [`They owe ${money(balance)} on ${plural(a.bills.length, "bill")}${late > 0 ? `, the oldest ${late} days past due` : ""}.`];
+  if (a.account.stage === "promised" && a.account.promised_on) out.push(`They promised ${money(a.account.promised_amount)} by ${shortDate(a.account.promised_on)}.`);
+  if (a.plan && !a.plan.done) out.push(`They're on a payment plan of ${money(a.plan.installment)} ${EVERY[a.plan.every] ?? a.plan.every}, next ${money(a.plan.next_amount)} due ${shortDate(a.plan.next_due)}${a.plan.behind ? ", and they're behind" : ""}.`);
+  if (a.account.stage === "agency") out.push(`The account is with ${a.account.agency || "a collection agency"}: don't ask them for payment; tell them to contact the agency.`);
+  else {
+    const { data: token } = await supabase.rpc("pay_link", { p_ws: ws.id, p_contact: contactId });
+    if (token) out.push(`Their pay link, which pays everything they owe by card: ${siteUrl()}/pay/${token}`);
+  }
+  return out.join(" ");
+}
+
+const ABOUT_MONEY = `When you write about money they owe: be warm, short and direct. Give the amount and the pay link, and offer a payment plan if paying it all at once is hard (a person sets it up). Never threaten, shame, or mention credit reports, collection agencies, courts or lawyers. Don't say what the bill was for beyond the business's name, since someone else may see their phone. If they dispute the amount, say a person will look into it and get back to them.`;
+
+/** AIDE's draft of a reply to a conversation, for a person to read, change and send. On a collections account, a note about the balance. */
+export async function draftReply(slug: string, contactId: string, purpose: "reply" | "collections" = "reply"): Promise<{ draft?: string; error?: string }> {
   try {
     const ctx = await loadWorkspace(slug);
     const { supabase, ws } = ctx;
     if (!aideReady()) return { error: "AIDE isn't switched on yet: add ANTHROPIC_API_KEY on the server." };
     if (!aiAllowed(ws, await agreements(supabase))) return { error: "AIDE waits for StatXD's AI agreement (BAA) before it reads real patient messages." };
     if (!(await supabase.rpc("aide_take", { p_ws: ws.id })).data) return { error: "AIDE has hit today's limit for this business. It resets tomorrow." };
-    const [{ data: c }, { data: msgs }, { data: services }] = await Promise.all([
+    const [{ data: c }, { data: msgs }, { data: services }, money] = await Promise.all([
       supabase.from("contacts").select("first_name, last_name, lang").eq("id", contactId).eq("workspace_id", ws.id).single(),
       supabase.from("messages").select("direction, body, created_at").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(12),
       supabase.from("services").select("name, minutes, price").eq("workspace_id", ws.id).eq("active", true).limit(30),
+      owed(ctx, contactId),
     ]);
     if (!c) return { error: "That person isn't in this business." };
+    if (purpose === "collections" && !money) return { error: "They don't owe anything right now." };
     const thread = (msgs ?? [])
       .reverse()
       .map((m) => `${m.direction === "in" ? c.first_name : ws.name}: ${m.body}`)
@@ -87,12 +121,16 @@ export async function draftReply(slug: string, contactId: string): Promise<{ dra
     const hours = Array.isArray(ws.hours)
       ? (ws.hours as ([number, number] | null)[]).map((h, i) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]} ${h ? `${Math.floor(h[0] / 60)}:${String(h[0] % 60).padStart(2, "0")}-${Math.floor(h[1] / 60)}:${String(h[1] % 60).padStart(2, "0")}` : "closed"}`).join(", ")
       : "";
+    const ask =
+      purpose === "collections"
+        ? `Draft a text from ${ws.name} to ${c.first_name} about what they owe.${thread ? " If their last message asked something or offered something, answer that first." : " This is the first message about it."}`
+        : `Draft the reply from ${ws.name}. If it needs something you can't know (like whether a time is open), say a person will confirm.${money ? " Bring up what they owe only if their message is about a bill or a payment." : ""}`;
     const reply = await claude()({
-      system: `${aideSystem(ctx)}\nYou're drafting one reply for the team to review before it's sent. Reply with the message text only: no greeting line about being an AI, no quotes, under 320 characters unless the question needs more.`,
+      system: `${aideSystem(ctx)}\nYou're drafting one message for the team to review before it's sent. Reply with the message text only: no greeting line about being an AI, no quotes, under 320 characters unless the question needs more.${money ? `\n${ABOUT_MONEY}` : ""}`,
       messages: [
         {
           role: "user",
-          content: `Business hours: ${hours || "not set"}. Phone: ${ws.phone ?? "not set"}.${services?.length ? ` Services: ${services.map((s) => `${s.name} (${s.minutes} min, $${s.price})`).join("; ")}.` : ""}\nTheir language: ${c.lang === "es" ? "Spanish" : "English"}.\n\nThe conversation so far:\n${thread}\n\nDraft the reply from ${ws.name}. If it needs something you can't know (like whether a time is open), say a person will confirm.`,
+          content: `Business hours: ${hours || "not set"}. Phone: ${ws.phone ?? "not set"}.${services?.length ? ` Services: ${services.map((s) => `${s.name} (${s.minutes} min, $${s.price})`).join("; ")}.` : ""}\nTheir language: ${c.lang === "es" ? "Spanish" : "English"}.${money ? `\nMoney: ${money}` : ""}\n\n${thread ? `The conversation so far:\n${thread}` : "There are no messages with them yet."}\n\n${ask}`,
         },
       ],
       max_tokens: 400,

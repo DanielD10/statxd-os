@@ -5,6 +5,7 @@ import { isOpen, moneyToday, nextOpenDay, todaysAppointments } from "@/lib/queri
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
 import { AideBrief } from "@/components/aide-brief";
+import { WorthALook } from "@/components/worth-a-look";
 
 type Queue = {
   refills: { id: string; contact_id: string; patient: string; medication: string; pharmacy: string; question: string; created_at: string }[];
@@ -103,6 +104,7 @@ export async function TodayClinic({ ctx }: { ctx: Ctx }) {
 
         <aside>
           <AideBrief ctx={ctx} />
+          <WorthALook ctx={ctx} />
           {queue || claimWork.length ? (
             <section className="section">
               <div className="section-head">

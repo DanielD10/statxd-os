@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { chart, decideRefill, note, stopMedication } from "@/lib/act/clinic";
+import { readCard } from "@/lib/act/ai";
 import { checkCoverage, prescribe } from "@/lib/act/clinic-connect";
+import { aiOffered } from "@/lib/aide/gate";
+import { agreements, phiAllowed } from "@/lib/baa";
+import { speechReady } from "@/lib/deepgram";
+import { CardReader } from "@/components/card-reader";
 import { LabsSection } from "@/components/labs";
+import { Scribe, type ScribeView } from "@/components/scribe";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { NoteReadiness, TrackedInput, Writing, WritingArea } from "@/components/writing";
 import { age, dateYear, fullName, money, phone, qty, shortDate, when } from "@/lib/format";
@@ -11,8 +17,10 @@ import { loadWorkspace } from "@/lib/workspace";
 import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Chart" };
+// AIDE drafting a note from a long visit can take most of a minute.
+export const maxDuration = 120;
 
-type Note = { subjective: string; objective: string; assessment: string; plan: string; instructions: string; status: string; codes: { code: string; label: string }[]; addenda: { text: string; at: string }[] };
+type Note = { subjective: string; objective: string; assessment: string; plan: string; instructions: string; status: string; scribe_drafted?: boolean; codes: { code: string; label: string }[]; addenda: { text: string; at: string }[] };
 type Encounter = { id: string; visit_type: string; reason: string; status: string; started_at: string; signed_at: string | null; provider: string | null; codes: { code: string; label: string }[] | null; note: Note | null };
 type Chart = {
   patient: { id: string; first_name: string; last_name: string; dob: string | null; phone: string | null; lang: string };
@@ -76,6 +84,17 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
   const activeProblems = (c.problems ?? []).filter((x) => x.status === "active");
   const v = c.vitals?.[0];
   const act = (kind: string) => chart.bind(null, slug, id, kind);
+  // The scribe, on each visit still open: what it's heard and drafted so far, and whether it can record here.
+  const open = clinical ? c.encounters.filter((e) => e.status === "open" && e.note) : [];
+  const [ai, signed] = await Promise.all([aiOffered(ctx), agreements(supabase)]);
+  const scribes = new Map<string, ScribeView>(
+    await Promise.all(open.map(async (e) => [e.id, ((await supabase.rpc("scribe_view", { p_encounter: e.id })).data ?? null) as unknown as ScribeView] as const)),
+  );
+  const canRecord: true | string = !speechReady()
+    ? "Recording turns on once DEEPGRAM_API_KEY is set on the server."
+    : !phiAllowed(ws, signed.speech)
+      ? "Recording waits for StatXD's speech-to-text agreement (BAA)."
+      : true;
   // The speller learns this patient's name, medicines, allergies and problems, and who's seeing them.
   const writing = clinical
     ? await writingSetup(ctx, [
@@ -184,6 +203,18 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                       <input type="hidden" name="encounter_id" value={e.id} />
                       {e.reason && e.reason !== e.visit_type ? <p className="small quiet">Reason: {e.reason}</p> : null}
                       <Writing setup={writing!} after={<NoteReadiness codeField="code" />}>
+                        {ai ? (
+                          <Scribe
+                            slug={slug}
+                            encounterId={e.id}
+                            reason={e.reason}
+                            view={scribes.get(e.id) ?? null}
+                            record={canRecord}
+                            sample={ws.is_demo}
+                            maxMinutes={ws.is_demo ? 10 : 90}
+                          />
+                        ) : null}
+                        {e.note.scribe_drafted ? <p className="small quiet">Drafted from the visit recording. Check it against what happened before you sign.</p> : null}
                         <WritingArea name="subjective" label="Subjective" rows={3} defaultValue={e.note.subjective} placeholder="What the patient says, in their words" />
                         <WritingArea name="objective" label="Objective" rows={3} defaultValue={e.note.objective} placeholder="Exam and results (try .pe and a space)" />
                         <WritingArea name="assessment" label="Assessment" rows={2} defaultValue={e.note.assessment} />
@@ -207,6 +238,7 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
                     </ActionForm>
                   ) : (
                     <>
+                      {e.note.scribe_drafted ? <p className="small quiet">Drafted from the visit recording, then reviewed and signed.</p> : null}
                       <dl className="soap">
                         {(["subjective", "objective", "assessment", "plan"] as const).map((k) =>
                           e.note![k] ? (
@@ -672,6 +704,7 @@ export default async function ChartPage({ params }: { params: Promise<{ ws: stri
             <details className="drawer" style={{ marginTop: 10 }}>
               <summary>Add insurance</summary>
               <ActionForm action={act("insurance")}>
+                {ai ? <CardReader read={readCard.bind(null, slug, id)} /> : null}
                 {payers?.length ? (
                   <label className="field">
                     Insurer

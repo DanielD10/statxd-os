@@ -6,7 +6,24 @@ import { Writing, WritingArea, type WritingSetup } from "@/components/writing";
 import { draftReply, sendReply } from "@/lib/act/aide";
 
 /** Reply to a conversation: write it, or let AIDE draft it and change what you like before it goes. */
-export function ReplyBox({ slug, contactId, canEmail, ready, writing }: { slug: string; contactId: string; canEmail: boolean; ready: boolean; writing: WritingSetup }) {
+export function ReplyBox({
+  slug,
+  contactId,
+  canEmail,
+  ready,
+  writing,
+  purpose = "reply",
+  placeholder = "Write a reply",
+}: {
+  slug: string;
+  contactId: string;
+  canEmail: boolean;
+  ready: boolean;
+  writing: WritingSetup;
+  /** On a collections account, AIDE drafts a note about the balance. */
+  purpose?: "reply" | "collections";
+  placeholder?: string;
+}) {
   const [body, setBody] = useState("");
   const [channel, setChannel] = useState<"sms" | "email">("sms");
   const [note, setNote] = useState<{ ok?: string; error?: string } | null>(null);
@@ -33,7 +50,7 @@ export function ReplyBox({ slug, contactId, canEmail, ready, writing }: { slug: 
       }}
     >
       <Writing setup={writing} kind="message">
-        <WritingArea name="body" label="Reply" hideLabel value={body} onChange={setBody} rows={3} maxLength={1600} placeholder="Write a reply" />
+        <WritingArea name="body" label="Reply" hideLabel value={body} onChange={setBody} rows={3} maxLength={1600} placeholder={placeholder} />
       </Writing>
       <div className="reply-foot">
         <button
@@ -44,7 +61,7 @@ export function ReplyBox({ slug, contactId, canEmail, ready, writing }: { slug: 
           onClick={() =>
             startDraft(async () => {
               setNote(null);
-              const r = await draftReply(slug, contactId);
+              const r = await draftReply(slug, contactId, purpose);
               if (r.draft) setBody(r.draft);
               else setNote({ error: r.error });
             })

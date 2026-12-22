@@ -6,6 +6,8 @@ import { chargeCardOnFile, setCard, textAutopayLink } from "@/lib/act/cards";
 import { CHARGE_KIND, CHARGE_STATUS, cardName } from "@/lib/card-text";
 import { MONEY } from "@/lib/act/run";
 import { ActionButton, ActionForm, CopyLink, Submit } from "@/components/forms";
+import { ReplyBox } from "@/components/reply-box";
+import { aiOffered } from "@/lib/aide/gate";
 import { Writing, WritingArea } from "@/components/writing";
 import { addDays, dateYear, money, phone, plural, shortDate } from "@/lib/format";
 import { siteUrl } from "@/lib/site";
@@ -75,6 +77,8 @@ export default async function AccountPage({ params }: { params: Promise<{ ws: st
   const act = (kind: string) => collectionAction.bind(null, slug, id, kind);
   const link = token ? `${siteUrl()}/pay/${token}` : null;
   const writing = await writingSetup(ctx, [p.first_name, p.last_name]);
+  const ai = await aiOffered(ctx);
+  const { data: recent } = await supabase.from("messages").select("id, direction, body, created_at").eq("contact_id", id).order("created_at", { ascending: false }).limit(3);
 
   return (
     <>
@@ -311,6 +315,35 @@ export default async function AccountPage({ params }: { params: Promise<{ ws: st
                   Print a statement
                 </Link>
               </div>
+            </section>
+          ) : null}
+
+          {balance > 0 && !p.opted_out && (p.phone || p.email) && stage !== "agency" ? (
+            <section className="section">
+              <div className="section-head">
+                <h2>Message them</h2>
+                <Link href={`${base}/inbox?c=${id}`} className="aside">
+                  The whole conversation
+                </Link>
+              </div>
+              {recent?.length ? (
+                <ol className="bubbles compact">
+                  {[...recent].reverse().map((m) => (
+                    <li key={m.id} className={m.direction === "in" ? "in" : "out"}>
+                      <p>{m.body}</p>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              <ReplyBox
+                slug={slug}
+                contactId={id}
+                canEmail={Boolean(p.email)}
+                ready={ai}
+                writing={writing}
+                purpose="collections"
+                placeholder={ai ? "Write to them, or let AIDE draft it" : "Write to them"}
+              />
             </section>
           ) : null}
 

@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Ctx } from "@/lib/workspace";
 
-export type Agreements = { database: boolean; hosting: boolean; ai: boolean; texting: boolean; email: boolean; clearinghouse: boolean; erx: boolean; video: boolean };
+export type Agreements = { database: boolean; hosting: boolean; ai: boolean; texting: boolean; email: boolean; clearinghouse: boolean; erx: boolean; video: boolean; speech: boolean };
 
 /** Which of StatXD's business associate agreements are signed, once per request. */
 export const agreements = cache(async (supabase: Ctx["supabase"]): Promise<Agreements> => {
@@ -17,6 +17,7 @@ export const agreements = cache(async (supabase: Ctx["supabase"]): Promise<Agree
     clearinghouse: !!a.clearinghouse,
     erx: !!a.erx,
     video: !!a.video,
+    speech: !!a.speech,
   };
 });
 

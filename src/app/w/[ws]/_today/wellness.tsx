@@ -5,6 +5,7 @@ import { isOpen, nextOpenDay, todaysAppointments } from "@/lib/queries";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
 import { AideBrief } from "@/components/aide-brief";
+import { WorthALook } from "@/components/worth-a-look";
 
 export async function TodayWellness({ ctx }: { ctx: Ctx }) {
   const { supabase, ws, base, today } = ctx;
@@ -95,6 +96,7 @@ export async function TodayWellness({ ctx }: { ctx: Ctx }) {
 
         <aside>
           <AideBrief ctx={ctx} />
+          <WorthALook ctx={ctx} />
           <section className="section">
             <div className="section-head">
               <h2>At the door</h2>

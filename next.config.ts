@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/visit/:path*", headers: [{ key: "Permissions-Policy", value: visitPolicy }] },
+      // The scribe records the visit from the chart, so the workspace may use the microphone (nothing else).
+      { source: "/w/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), interest-cohort=()" }] },
       // The check-in tablet reads members' codes with its own camera.
       { source: "/kiosk/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" }] },
     ];

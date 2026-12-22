@@ -29,9 +29,14 @@ type Shared = {
   dismiss: (name: string) => void;
   learn: (word: string) => void;
   ignore: (name: string, i: Issue) => void;
+  /** Puts text in the named boxes, as if it had been typed there (the scribe's draft going into the note). */
+  fill: (values: Record<string, string>) => void;
 };
 
 const Shared = createContext<Shared | null>(null);
+
+/** The writing tools around this component, for a helper inside the form (null outside one). */
+export const useWriting = () => useContext(Shared);
 
 const without = <T,>(o: Record<string, T>, k: string) => Object.fromEntries(Object.entries(o).filter(([key]) => key !== k));
 
@@ -143,6 +148,15 @@ export function Writing({
         const f = fields.current.get(name);
         if (f) ignored.current.add(`${name}:${f.get().slice(i.start, i.end)}:${i.kind}`);
         setIssues((all) => ({ ...all, [name]: (all[name] ?? []).filter((x) => x !== i) }));
+      },
+      fill: (values) => {
+        for (const [name, v] of Object.entries(values)) {
+          const f = fields.current.get(name);
+          if (!f) continue;
+          f.set(v);
+          setSuggestions((s) => without(s, name));
+          void recheck(name, v);
+        }
       },
     }),
     [setup, register, report, values, issues, suggestions, recheck],

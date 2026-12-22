@@ -4,6 +4,7 @@ import { dayBounds, longDate, money, plural, qty, when } from "@/lib/format";
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
 import { AideBrief } from "@/components/aide-brief";
+import { WorthALook } from "@/components/worth-a-look";
 
 export async function TodayRestaurant({ ctx }: { ctx: Ctx }) {
   const { supabase, ws, base, today } = ctx;
@@ -154,6 +155,7 @@ export async function TodayRestaurant({ ctx }: { ctx: Ctx }) {
 
         <aside>
           <AideBrief ctx={ctx} />
+          <WorthALook ctx={ctx} />
           <StockWaiting ctx={ctx} title="Running low" />
           <Messages ctx={ctx} />
         </aside>

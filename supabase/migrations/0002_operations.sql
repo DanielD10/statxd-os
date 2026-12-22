@@ -407,8 +407,14 @@ begin
         plan = coalesce(p_data ->> 'plan', plan),
         codes = coalesce(p_data -> 'codes', codes),
         instructions = coalesce(p_data ->> 'instructions', instructions),
-        status = case when p_kind = 'note_sign' then 'signed' else status end
+        status = case when p_kind = 'note_sign' then 'signed' else status end,
+        -- The provider put the scribe's draft in the form (0031): saving it is when it reaches the chart.
+        scribe_drafted = scribe_drafted or coalesce(p_data ->> 'scribe_session', '') <> ''
       where encounter_id = e.id returning * into n;
+      if coalesce(p_data ->> 'scribe_session', '') <> '' then
+        update public.scribe_sessions set status = 'used', updated_at = now()
+         where scribe_sessions.id = (p_data ->> 'scribe_session')::uuid and scribe_sessions.encounter_id = e.id and scribe_sessions.status = 'ready';
+      end if;
       if p_kind = 'note_sign' then
         if coalesce(n.assessment, '') = '' or coalesce(n.plan, '') = '' then raise exception 'A note needs an assessment and a plan before it''s signed'; end if;
         update public.encounters set status = 'signed', signed_at = now(), signed_by = me where encounters.id = e.id;

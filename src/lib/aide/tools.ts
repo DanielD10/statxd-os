@@ -95,6 +95,11 @@ export function aideTools(ctx: Ctx): ToolRunner {
         }
         if (has(i, "field")) out.tickets = await run("tickets", {});
         if (lead) out.payroll = (await supabase.rpc("pay_next", { p_ws: ws.id })).data;
+        // What's out of the ordinary against the weeks before, for whoever runs the place.
+        if (["owner", "manager", "billing"].includes(role)) {
+          const { data: odd } = await supabase.rpc("anomalies", { p_ws: ws.id });
+          if (Array.isArray(odd) && odd.length) out.out_of_the_ordinary = odd;
+        }
         return out;
       }
       case "find_people": {

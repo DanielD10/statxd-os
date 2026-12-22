@@ -25,7 +25,7 @@ export default async function Admin() {
     supabase.rpc("cron_key_made"),
     supabase.rpc("stripe_ready"),
   ]);
-  const ORDER = ["supabase", "vercel", "anthropic", "twilio", "paubox", "stedi", "dosespot", "daily"];
+  const ORDER = ["supabase", "vercel", "anthropic", "twilio", "paubox", "stedi", "dosespot", "daily", "deepgram"];
   const VENDOR: Record<string, { name: string; what: string; how: string }> = {
     supabase: { name: "Supabase", what: "The database", how: "Team plan plus the paid HIPAA add-on, requested from the dashboard; projects marked High Compliance." },
     vercel: { name: "Vercel", what: "Hosting", how: "HIPAA BAA add-on, self-serve under Settings, Billing on the Pro plan." },
@@ -35,6 +35,7 @@ export default async function Admin() {
     stedi: { name: "Stedi", what: "Claims, coverage checks, insurer payments", how: "Pay-as-you-go plan; the BAA is accepted online when the account is upgraded." },
     dosespot: { name: "DoseSpot", what: "E-prescribing", how: "Partner contract through DoseSpot sales, with the BAA in it. DoseSpot verifies each prescriber's identity." },
     daily: { name: "Daily", what: "Video visits", how: "Healthcare add-on ($500 a month), applied for from Daily's dashboard; Daily then signs the BAA." },
+    deepgram: { name: "Deepgram", what: "Visit recordings to text, for the scribe", how: "BAA through Deepgram sales, on an enterprise agreement. Ask for zero data retention too." },
   };
   const nameOf = new Map((workspaces ?? []).map((w) => [w.id, w.name]));
   const now = new Date().toISOString();

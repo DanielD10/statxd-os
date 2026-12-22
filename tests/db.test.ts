@@ -2376,3 +2376,128 @@ describe("StatXD's business associate agreements", () => {
     expect((await one("select phi_enabled from public.workspaces where id = $1", [ws])).phi_enabled).toBe(false);
   });
 });
+
+describe("AI at work: the scribe, AIDE's look at claims, and what's out of the ordinary", () => {
+  const clinic = () => demo.clinic;
+  let desk = "";
+  let biller = "";
+  let enc: Row = {};
+  let enc2: Row = {};
+  let session = "";
+  beforeAll(async () => {
+    desk = (await one("select app.create_auth_user('front.scribe@larkspur.example.com', 'desk-pass-12345', 'Front Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'front_desk', 'Front Desk')", [clinic().ws, desk]);
+    biller = (await one("select app.create_auth_user('biller.scribe@larkspur.example.com', 'bill-pass-12345', 'Biller') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'billing', 'Biller')", [clinic().ws, biller]);
+    [enc, enc2] = await q("select id, contact_id from public.encounters where workspace_id = $1 and status = 'open' order by started_at", [clinic().ws]);
+  });
+
+  it("records a visit only for providers, with the patient's agreement, and keeps the transcript behind the chart's door", async () => {
+    await expect(as(desk, () => q("select public.scribe_start($1, false, true)", [enc.id]))).rejects.toThrow(/Only providers/);
+    await expect(as(clinic().user, () => q("select public.scribe_start($1, false, false)", [enc.id]))).rejects.toThrow(/agreed to being recorded/);
+    session = (await as(clinic().user, () => one("select public.scribe_start($1, false, true) id", [enc.id]))).id as string;
+    expect(await one("select consented, sample, status from public.scribe_sessions where id = $1", [session])).toEqual({ consented: true, sample: false, status: "recording" });
+    // Parts can come out of order, and a part sent twice is saved once.
+    await as(clinic().user, () => q("select public.scribe_part($1, 1, 'Speaker 1: Your tonsils are swollen.', 60)", [session]));
+    await as(clinic().user, () => q("select public.scribe_part($1, 0, $2, 118)", [session, "Speaker 1: What brings you in?\nSpeaker 2: Sore throat."]));
+    await as(clinic().user, () => q("select public.scribe_part($1, 0, $2, 118)", [session, "Speaker 1: What brings you in?\nSpeaker 2: Sore throat since Sunday."]));
+    await expect(as(desk, () => q("select public.scribe_part($1, 2, 'x', 1)", [session]))).rejects.toThrow(/Not found/);
+    // Nobody reads the tables directly, not even the provider.
+    await expect(as(clinic().user, () => q("select * from public.scribe_parts"))).rejects.toThrow(/permission denied/);
+    await expect(as(clinic().user, () => q("select * from public.scribe_sessions"))).rejects.toThrow(/permission denied/);
+    expect(await as(desk, () => one("select public.scribe_view($1) v", [enc.id]))).toEqual({ v: null });
+    const v = (await as(clinic().user, () => one("select public.scribe_view($1) v", [enc.id]))).v as Row;
+    expect(v).toMatchObject({ id: session, status: "recording", parts: 2, seconds: 178, sample: false });
+    expect(v.transcript).toBe("Speaker 1: What brings you in?\nSpeaker 2: Sore throat since Sunday.\n\nSpeaker 1: Your tonsils are swollen.");
+    expect((await one("select changed from public.audit_log where table_name = 'chart' and row_id = $1 order by id desc limit 1", [enc.contact_id])).changed).toEqual(["scribe"]);
+    const c = (await as(clinic().user, () => one("select public.scribe_context($1) c", [session]))).c as Row;
+    expect(c).toMatchObject({ encounter_status: "open", status: "recording" });
+    expect(c.transcript).toBe("Speaker 1: What brings you in?\nSpeaker 2: Sore throat since Sunday.\n\n[Next part of the recording]\nSpeaker 1: Your tonsils are swollen.");
+    expect(Object.keys(c.patient as Row).sort()).toEqual(["age", "lang", "sex"]);
+    expect(Array.isArray(c.allergies) && Array.isArray(c.medications)).toBe(true);
+  });
+
+  it("puts the draft in the chart only when the provider saves the note, and deletes the transcript when it's signed", async () => {
+    const draft = { subjective: "Sore throat since Sunday.", objective: "Tonsils swollen.", assessment: "Streptococcal pharyngitis.", plan: "Amoxicillin 500 mg twice a day for 10 days.", instructions: "Take all of it.", codes: [{ code: "J02.0", label: "Streptococcal pharyngitis" }], check: [] };
+    await expect(as(desk, () => q("select public.scribe_draft_save($1, $2)", [session, draft]))).rejects.toThrow(/Not found/);
+    await as(clinic().user, () => q("select public.scribe_draft_save($1, $2)", [session, draft]));
+    expect((await as(clinic().user, () => one("select public.scribe_view($1) v", [enc.id]))).v).toMatchObject({ status: "ready", draft: { plan: draft.plan } });
+    expect(await one("select assessment, scribe_drafted from public.clinical_notes where encounter_id = $1", [enc.id])).toEqual({ assessment: "", scribe_drafted: false });
+    // Recording more after the draft is no longer possible on this session.
+    await expect(as(clinic().user, () => q("select public.scribe_part($1, 2, 'x', 1)", [session]))).rejects.toThrow(/has ended/);
+    await as(clinic().user, () => q("select public.chart_action($1, 'note_save', $2)", [enc.contact_id, { encounter_id: enc.id, assessment: draft.assessment, plan: draft.plan, scribe_session: session }]));
+    expect(await one("select assessment, scribe_drafted from public.clinical_notes where encounter_id = $1", [enc.id])).toEqual({ assessment: draft.assessment, scribe_drafted: true });
+    expect((await one("select status from public.scribe_sessions where id = $1", [session])).status).toBe("used");
+    // Until the note is signed, the transcript is there to check the note against.
+    expect(((await as(clinic().user, () => one("select public.scribe_view($1) v", [enc.id]))).v as Row).transcript).toContain("tonsils");
+    await as(clinic().user, () => q("select public.chart_action($1, 'note_sign', $2)", [enc.contact_id, { encounter_id: enc.id }]));
+    expect((await one("select count(*)::int n from public.scribe_parts where session_id = $1", [session])).n).toBe(0);
+    expect(await one("select status, draft from public.scribe_sessions where id = $1", [session])).toEqual({ status: "used", draft: null });
+    expect(await as(clinic().user, () => one("select public.scribe_view($1) v", [enc.id]))).toEqual({ v: null });
+    await expect(as(clinic().user, () => q("select public.scribe_start($1, false, true)", [enc.id]))).rejects.toThrow(/already signed/);
+  });
+
+  it("lets the demo try a sample visit, replaces an old recording with a new one, and tidies away abandoned ones", async () => {
+    const s1 = (await as(clinic().user, () => one("select public.scribe_start($1, true) id", [enc2.id]))).id as string;
+    await as(clinic().user, () => q("select public.scribe_part($1, 0, 'Speaker 1: Hello.', 30)", [s1]));
+    const s2 = (await as(clinic().user, () => one("select public.scribe_start($1, false, true) id", [enc2.id]))).id as string;
+    expect(await one("select status, (select count(*)::int from public.scribe_parts where session_id = $1) parts from public.scribe_sessions where id = $1", [s1])).toEqual({ status: "discarded", parts: 0 });
+    await as(clinic().user, () => q("select public.scribe_part($1, 0, 'Speaker 1: Hi again.', 30)", [s2]));
+    await q("update public.scribe_sessions set updated_at = now() - interval '4 days' where id = $1", [s2]);
+    await q("select app.scribe_tidy()");
+    expect(await one("select status, (select count(*)::int from public.scribe_parts where session_id = $1) parts from public.scribe_sessions where id = $1", [s2])).toEqual({ status: "discarded", parts: 0 });
+    // A provider can throw a recording away whenever they like.
+    const s3 = (await as(clinic().user, () => one("select public.scribe_start($1, false, true) id", [enc2.id]))).id as string;
+    await as(clinic().user, () => q("select public.scribe_part($1, 0, 'Speaker 1: Third try.', 30)", [s3]));
+    await as(clinic().user, () => q("select public.scribe_discard($1)", [s3]));
+    expect(await one("select status, (select count(*)::int from public.scribe_parts where session_id = $1) parts from public.scribe_sessions where id = $1", [s3])).toEqual({ status: "discarded", parts: 0 });
+    // A real practice can't run the demo's scripted visit.
+    const owner = (await one("select app.create_auth_user('dr.scribe@realclinic.example.com', 'real-pass-12345', 'Dr Scribe') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Scribe Clinic', 'scribe-clinic', 'clinic') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role) values ($1, $2, 'owner')", [ws, owner]);
+    const pt = (await one("insert into public.contacts (workspace_id, first_name, last_name) values ($1, 'Ana', 'Ruiz') returning id", [ws])).id as string;
+    await as(owner, () => q("select public.chart_action($1, 'encounter', $2)", [pt, { visit_type: "Sick visit", reason: "Cough" }]));
+    const e = (await one("select id from public.encounters where contact_id = $1", [pt])).id as string;
+    await expect(as(owner, () => q("select public.scribe_start($1, true)", [e]))).rejects.toThrow(/for the demo/);
+    expect((await as(owner, () => one("select public.scribe_start($1, false, true) id", [e]))).id).toBeTruthy();
+    // And another business's provider can't reach it.
+    await expect(as(clinic().user, () => q("select public.scribe_start($1, false, true)", [e]))).rejects.toThrow(/Only providers/);
+  });
+
+  it("keeps AIDE's look at a claim and the appeal letter to the billing side", async () => {
+    const cl = (await one("select id from public.claims where workspace_id = $1 and status = 'denied' order by number limit 1", [clinic().ws])).id as string;
+    const review = { at: "2026-12-22T15:00:00Z", by: "Biller", findings: [{ level: "fix", message: "Add modifier 25 to the visit." }] };
+    await expect(as(desk, () => q("select public.claim_ai_save($1, $2, null)", [cl, review]))).rejects.toThrow(/Not allowed/);
+    await expect(as(biller, () => q("select public.claim_ai_save($1, '[1]'::jsonb, null)", [cl]))).rejects.toThrow(/didn't come back right/);
+    await as(biller, () => q("select public.claim_ai_save($1, $2, 'To the appeals department:')", [cl, review]));
+    const v = (await as(biller, () => one("select public.claim_view($1) v", [cl]))).v as Row;
+    expect(v).toMatchObject({ ai_review: { findings: [{ level: "fix" }] }, appeal_letter: "To the appeals department:" });
+    // Saving the letter alone keeps the review.
+    await as(biller, () => q("select public.claim_ai_save($1, null, '')", [cl]));
+    expect(await one("select ai_review is not null kept, appeal_letter from public.claims where id = $1", [cl])).toEqual({ kept: true, appeal_letter: "" });
+  });
+
+  it("finds what's out of the ordinary against the weeks before, for the people who run the place", async () => {
+    const odd = async (who: string, ws: string) => ((await as(who, () => one("select public.anomalies($1) a", [ws]))).a as Row[]).map((f) => f.kind);
+    // The demo clinic's denials climbed in the last month.
+    expect(await odd(clinic().user, clinic().ws)).toContain("denials");
+    expect(await odd(desk, clinic().ws)).toEqual([]);
+    expect(await odd(biller, clinic().ws)).toContain("denials");
+    // The contractor's big jobs paid out this week.
+    const shop = demo.contractor;
+    expect(await odd(shop.user, shop.ws)).toContain("money_up");
+    // Push this week's money back a week, and it reads as a slow week instead.
+    await q("update public.payments set received_at = received_at - interval '8 days' where workspace_id = $1 and received_at > now() - interval '7 days'", [shop.ws]);
+    const after = await odd(shop.user, shop.ws);
+    expect(after).toContain("money_down");
+    expect(after).not.toContain("money_up");
+    // Three bills voided in a week is worth a look.
+    for (const r of await q("select id from public.invoices where workspace_id = $1 and status = 'open' and total > 0 and kind = 'invoice' order by number limit 3", [shop.ws]))
+      await q("update public.invoices set status = 'void' where id = $1", [r.id]);
+    expect(await odd(shop.user, shop.ws)).toContain("voids");
+    // The spa's no-shows doubled over the last two weeks.
+    const spa = demo.wellness;
+    await q("update public.appointments set status = 'no_show' where id in (select id from public.appointments where workspace_id = $1 and starts_at between now() - interval '13 days' and now() - interval '1 hour' and status = 'completed' order by starts_at limit 80)", [spa.ws]);
+    expect(await odd(spa.user, spa.ws)).toContain("no_shows");
+  });
+});

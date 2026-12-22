@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { draftAppeal, reviewClaim, saveAppeal } from "@/lib/act/ai";
 import { claimAction, postByHand, saveClaim } from "@/lib/act/claims";
+import { aiOffered } from "@/lib/aide/gate";
 import { askInsurer } from "@/lib/act/clinic-connect";
 import { ClaimForm } from "@/components/claim-form";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -12,6 +14,7 @@ import { loadWorkspace, requireRole } from "@/lib/workspace";
 import { writingSetup } from "@/lib/writing/setup";
 
 export const metadata: Metadata = { title: "Claim" };
+export const maxDuration = 120;
 
 type Line = {
   id: string;
@@ -61,6 +64,14 @@ type ClaimView = {
   invoice_number: number | null;
   replaces_number: number | null;
   visit: { id: string; visit_type: string } | null;
+  ai_review: { at: string; by: string; findings: { level: "fix" | "risk" | "fine"; message: string }[] } | null;
+  appeal_letter: string;
+};
+
+const LOOK: Record<string, { label: string; tone: string }> = {
+  fix: { label: "Fix", tone: "error" },
+  risk: { label: "Check", tone: "warning" },
+  fine: { label: "Fine", tone: "ok" },
 };
 
 const EDITABLE = ["draft", "ready", "rejected", "denied"];
@@ -91,6 +102,9 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
       : [{ data: [] }, { data: [] }];
 
   const writing = await writingSetup(ctx, []);
+  const ai = canBill && (await aiOffered(ctx));
+  const reviewable = ["draft", "ready", "rejected", "denied", "partial", "submitted", "accepted"].includes(c.status);
+  const appealable = ["denied", "partial", "appealed"].includes(c.status);
   return (
     <>
       <div className="head">
@@ -154,6 +168,59 @@ export default async function ClaimPage({ params }: { params: Promise<{ ws: stri
                   </li>
                 ))}
               </ul>
+            </section>
+          ) : null}
+
+          {ai && (reviewable || c.ai_review) ? (
+            <section className="section">
+              <div className="section-head">
+                <h2>AIDE&rsquo;s second look</h2>
+                <span className="aside">{c.ai_review ? `Asked by ${c.ai_review.by}, ${when(c.ai_review.at, ws.timezone)}` : "A coder's read of the codes, the note and the insurer's rules"}</span>
+              </div>
+              {c.ai_review ? (
+                <ul className="issues ai-look">
+                  {c.ai_review.findings.map((f) => (
+                    <li key={f.message} className={LOOK[f.level]?.tone ?? ""}>
+                      <span className={`tag ${LOOK[f.level]?.tone ?? ""}`}>{LOOK[f.level]?.label ?? f.level}</span> {f.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {reviewable ? (
+                <ActionButton action={reviewClaim.bind(null, slug, c.id)} className="btn ghost small" busy="AIDE is reading the claim…">
+                  {c.ai_review ? "Look again" : "Ask AIDE to look it over"}
+                </ActionButton>
+              ) : null}
+            </section>
+          ) : null}
+
+          {canBill && appealable && (ai || c.appeal_letter) ? (
+            <section className="section">
+              <div className="section-head">
+                <h2>Appeal letter</h2>
+                {c.appeal_letter ? (
+                  <Link href={`${base}/claims/${c.id}/appeal`} className="aside" target="_blank">
+                    Print it
+                  </Link>
+                ) : (
+                  <span className="aside">Drafted from the denial and the visit note, for you to check</span>
+                )}
+              </div>
+              {c.appeal_letter ? (
+                <ActionForm action={saveAppeal.bind(null, slug, c.id)} reset={false} key={`${c.appeal_letter.length}:${c.appeal_letter.slice(0, 60)}`}>
+                  <Writing setup={writing}>
+                    <WritingArea name="letter" label="Letter" hideLabel rows={14} defaultValue={c.appeal_letter} maxLength={20000} />
+                  </Writing>
+                  <div className="form-foot">
+                    <Submit className="btn ghost">Save the letter</Submit>
+                  </div>
+                </ActionForm>
+              ) : null}
+              {ai ? (
+                <ActionButton action={draftAppeal.bind(null, slug, c.id)} className={`btn small${c.appeal_letter ? " ghost" : ""}`} busy="AIDE is writing…" confirm={c.appeal_letter ? "Draft a new letter? It replaces this one." : undefined}>
+                  {c.appeal_letter ? "Draft it again" : "Draft the appeal with AIDE"}
+                </ActionButton>
+              ) : null}
             </section>
           ) : null}
 

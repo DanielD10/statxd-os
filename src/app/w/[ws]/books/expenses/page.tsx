@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { BooksNav } from "@/components/books-nav";
+import { ReceiptReader } from "@/components/card-reader";
+import { readReceipt } from "@/lib/act/ai";
+import { aiOffered } from "@/lib/aide/gate";
 import { addExpense, deleteExpense } from "@/lib/act/books";
 import { money, shortDate } from "@/lib/format";
 import { period } from "@/lib/period";
@@ -32,6 +35,7 @@ export default async function Expenses({ params, searchParams }: { params: Promi
     words.job ? supabase.from("jobs").select("id, title").eq("workspace_id", ws.id).in("stage", ["scheduled", "in_progress", "punch_list"]).order("title") : Promise.resolve({ data: [] }),
   ]);
   if (error) throw new Error(error.message);
+  const ai = await aiOffered(ctx);
   const acc = (accounts ?? []) as Acct[];
   const list = (expenses ?? []) as unknown as { id: string; spent_on: string; payee: string; amount: number; memo: string; account: { id: string; name: string }; paid: { id: string; name: string } }[];
   const costs = acc.filter((a) => a.type === "expense");
@@ -104,6 +108,7 @@ export default async function Expenses({ params, searchParams }: { params: Promi
             <h2>Record an expense</h2>
           </div>
           <ActionForm action={addExpense.bind(null, ws.slug)}>
+            {ai ? <ReceiptReader read={readReceipt.bind(null, ws.slug)} /> : null}
             <div className="grid-2">
               <label className="field">
                 Date

@@ -5,6 +5,7 @@ import { change, EQUIP_STATUS, one, pct, whole, type FieldReport, type Productio
 import type { Ctx } from "@/lib/workspace";
 import { Messages, StockWaiting } from "./shared";
 import { AideBrief } from "@/components/aide-brief";
+import { WorthALook } from "@/components/worth-a-look";
 
 /**
  * Today for an operator with a service crew: what the wells made yesterday
@@ -133,6 +134,7 @@ export async function TodayOil({ ctx }: { ctx: Ctx }) {
 
         <aside>
           <AideBrief ctx={ctx} />
+          <WorthALook ctx={ctx} />
           {trouble.length ? (
             <section className="section">
               <div className="section-head">

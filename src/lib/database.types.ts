@@ -940,6 +940,8 @@ export type Database = {
           clearinghouse_ref: string;
           status_checked_at: string | null;
           status_note: string;
+          ai_review: Json | null;
+          appeal_letter: string;
         };
         Insert: {
           id?: string;
@@ -974,6 +976,8 @@ export type Database = {
           clearinghouse_ref?: string;
           status_checked_at?: string | null;
           status_note?: string;
+          ai_review?: Json | null;
+          appeal_letter?: string;
         };
         Update: {
           id?: string;
@@ -1008,6 +1012,8 @@ export type Database = {
           clearinghouse_ref?: string;
           status_checked_at?: string | null;
           status_note?: string;
+          ai_review?: Json | null;
+          appeal_letter?: string;
         };
         Relationships: [
           { foreignKeyName: "claims_batch_id_fkey"; columns: ["batch_id"]; isOneToOne: false; referencedRelation: "claim_batches"; referencedColumns: ["id"] },
@@ -1035,6 +1041,7 @@ export type Database = {
           status: string;
           addenda: Json;
           updated_at: string;
+          scribe_drafted: boolean;
         };
         Insert: {
           id?: string;
@@ -1049,6 +1056,7 @@ export type Database = {
           status?: string;
           addenda?: Json;
           updated_at?: string;
+          scribe_drafted?: boolean;
         };
         Update: {
           id?: string;
@@ -1063,6 +1071,7 @@ export type Database = {
           status?: string;
           addenda?: Json;
           updated_at?: string;
+          scribe_drafted?: boolean;
         };
         Relationships: [
           { foreignKeyName: "clinical_notes_encounter_id_fkey"; columns: ["encounter_id"]; isOneToOne: true; referencedRelation: "encounters"; referencedColumns: ["id"] },
@@ -4448,6 +4457,81 @@ export type Database = {
           { foreignKeyName: "saved_cards_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      scribe_parts: {
+        Row: {
+          session_id: string;
+          seq: number;
+          body: string;
+          seconds: number;
+          created_at: string;
+        };
+        Insert: {
+          session_id: string;
+          seq: number;
+          body: string;
+          seconds?: number;
+          created_at?: string;
+        };
+        Update: {
+          session_id?: string;
+          seq?: number;
+          body?: string;
+          seconds?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "scribe_parts_session_id_fkey"; columns: ["session_id"]; isOneToOne: false; referencedRelation: "scribe_sessions"; referencedColumns: ["id"] },
+        ];
+      };
+      scribe_sessions: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          encounter_id: string;
+          contact_id: string;
+          started_by: string | null;
+          status: string;
+          sample: boolean;
+          consented: boolean;
+          draft: Json | null;
+          drafted_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          encounter_id: string;
+          contact_id: string;
+          started_by?: string | null;
+          status?: string;
+          sample?: boolean;
+          consented?: boolean;
+          draft?: Json | null;
+          drafted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          encounter_id?: string;
+          contact_id?: string;
+          started_by?: string | null;
+          status?: string;
+          sample?: boolean;
+          consented?: boolean;
+          draft?: Json | null;
+          drafted_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "scribe_sessions_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "scribe_sessions_encounter_id_fkey"; columns: ["encounter_id"]; isOneToOne: false; referencedRelation: "encounters"; referencedColumns: ["id"] },
+          { foreignKeyName: "scribe_sessions_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       services: {
         Row: {
           id: string;
@@ -5153,6 +5237,7 @@ export type Database = {
       accept_invite: { Args: { p_token: string; p_password?: string; p_name?: string }; Returns: Json };
       account_save: { Args: { p_ws: string; p_data: Json; p_id?: string }; Returns: string };
       aide_take: { Args: { p_ws: string; p_calls?: number }; Returns: boolean };
+      anomalies: { Args: { p_ws: string }; Returns: Json };
       autopay_consent: { Args: { p_token: string; p_ip: string; p_agent: string }; Returns: string };
       autopay_due: { Args: { p_key: string; p_limit?: number }; Returns: Json };
       autopay_result: { Args: { p_key: string; p_charge: string; p_status: string; p_payment_intent: string; p_error: string; p_code: string }; Returns: undefined };
@@ -5190,6 +5275,7 @@ export type Database = {
       check_in: { Args: { p_contact: string }; Returns: Json };
       check_run_set: { Args: { p_run: string; p_payroll: string; p_status: string; p_totals: Json; p_error: string }; Returns: undefined };
       claim_action: { Args: { p_claim: string; p_kind: string; p_data?: Json }; Returns: Json };
+      claim_ai_save: { Args: { p_claim: string; p_review?: Json; p_appeal?: string }; Returns: undefined };
       claim_clearinghouse: { Args: { p_claim: string; p_ok: boolean; p_ref: string; p_message: string }; Returns: undefined };
       claim_export: { Args: { p_batch: string }; Returns: Json };
       claim_save: { Args: { p_claim: string; p_data: Json }; Returns: string };
@@ -5314,6 +5400,12 @@ export type Database = {
       retainage_release: { Args: { p_estimate: string }; Returns: string };
       saved_card_set: { Args: { p_card: string; p_autopay: boolean; p_remove?: boolean }; Returns: undefined };
       schedule_set: { Args: { p_estimate: string; p_items: Json; p_retainage: number }; Returns: undefined };
+      scribe_context: { Args: { p_session: string }; Returns: Json };
+      scribe_discard: { Args: { p_session: string }; Returns: undefined };
+      scribe_draft_save: { Args: { p_session: string; p_draft: Json }; Returns: undefined };
+      scribe_part: { Args: { p_session: string; p_seq: number; p_body: string; p_seconds: number }; Returns: undefined };
+      scribe_start: { Args: { p_encounter: string; p_sample?: boolean; p_consent?: boolean }; Returns: string };
+      scribe_view: { Args: { p_encounter: string }; Returns: Json };
       set_check_webhook_key: { Args: { p_key: string }; Returns: undefined };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       set_idle_minutes: { Args: { p_ws: string; p_minutes: number }; Returns: undefined };
