@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { archivePerson, savePerson, sendMessage } from "@/lib/act/people";
+import { portalLink, resetPortal, sendForm, textPortal } from "@/lib/act/forms";
+import { LEADS } from "@/lib/act/run";
+import { REQUEST_STATUS } from "@/lib/forms";
 import { enroll } from "@/lib/act/wellness";
 import { ApptTag, InvoiceTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -11,7 +14,7 @@ import { PersonFields } from "@/components/person-fields";
 import { customFields } from "@/lib/custom";
 import { showCustom } from "@/lib/oil";
 import { age, dateYear, fullName, money, phone, qty, shortDate, time, when } from "@/lib/format";
-import { has } from "@/lib/industry";
+import { can, has } from "@/lib/industry";
 import { loadWorkspace } from "@/lib/workspace";
 import { writingSetup } from "@/lib/writing/setup";
 
@@ -25,7 +28,7 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
   if (!p) notFound();
   const own = await customFields(ctx, "contacts");
 
-  const [{ data: appts }, { data: invoices }, { data: msgs }, { data: memberships }, { data: plans }, { data: checkins }, { data: orders }, { data: jobs }] = await Promise.all([
+  const [{ data: appts }, { data: invoices }, { data: msgs }, { data: memberships }, { data: plans }, { data: checkins }, { data: orders }, { data: jobs }, { data: forms }, { data: templates }] = await Promise.all([
     supabase.from("appointments").select("id, starts_at, status, service:services(name), staff:staff(name)").eq("contact_id", id).order("starts_at", { ascending: false }).limit(12),
     supabase.from("invoices").select("id, number, kind, status, total, paid, issued_on, due_on").eq("contact_id", id).order("issued_on", { ascending: false }).limit(20),
     supabase.from("messages").select("id, direction, body, by_aide, created_at").eq("contact_id", id).order("created_at").limit(50),
@@ -38,7 +41,10 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
       ? supabase.from("orders").select("id, number, placed_at, total, status, order_lines(name, qty)").eq("contact_id", id).order("placed_at", { ascending: false }).limit(10)
       : Promise.resolve({ data: null }),
     has(ws.industry, "jobs") ? supabase.from("jobs").select("id, number, title, stage, value").eq("contact_id", id).order("created_at", { ascending: false }) : Promise.resolve({ data: null }),
+    supabase.from("form_requests").select("id, title, status, expires_at, created_at").eq("contact_id", id).neq("status", "void").order("created_at", { ascending: false }).limit(12),
+    supabase.from("form_templates").select("id, name").eq("workspace_id", ws.id).eq("active", true).order("name"),
   ]);
+  const nowIso = new Date().toISOString();
 
   const owed = (invoices ?? []).filter((i) => i.kind !== "estimate" && i.status === "open").reduce((s, i) => s + Number(i.total) - Number(i.paid), 0);
   const years = age(p.dob, today);
@@ -270,6 +276,96 @@ export default async function Person({ params }: { params: Promise<{ ws: string;
                 </Submit>
               </div>
             </ActionForm>
+          </section>
+
+          <section className="section">
+            <div className="section-head">
+              <h2>Forms</h2>
+              <Link className="small" href={`${base}/forms`}>
+                Everything sent
+              </Link>
+            </div>
+            <ul className="lines">
+              {(forms ?? []).map((f) => {
+                const st = (f.status === "sent" || f.status === "viewed") && f.expires_at <= nowIso ? "expired" : f.status;
+                return (
+                  <li key={f.id}>
+                    <Link href={`${base}/forms/${f.id}`}>{f.title}</Link>
+                    <span className="end">
+                      <span className={`tag ${st === "completed" ? "ok" : st === "declined" || st === "expired" ? "bad" : "wait"}`}>{REQUEST_STATUS[st] ?? st}</span>
+                    </span>
+                  </li>
+                );
+              })}
+              {!forms?.length ? <li className="quiet">None sent yet.</li> : null}
+            </ul>
+            {templates?.length ? (
+              <ActionForm action={sendForm.bind(null, slug, id)} className="form send-form">
+                <label className="field">
+                  <span className="sr-only">Form to send</span>
+                  <select name="template_id" required defaultValue="">
+                    <option value="" disabled>
+                      Pick a form to send
+                    </option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {p.phone && !p.sms_opt_out ? (
+                  <label className="check">
+                    <input type="checkbox" name="text" value="yes" defaultChecked />
+                    <span>Text {p.first_name} the link</span>
+                  </label>
+                ) : null}
+                <div className="form-foot">
+                  <Submit className="btn small" busy="Sending…">
+                    Send the form
+                  </Submit>
+                </div>
+              </ActionForm>
+            ) : (
+              <p className="small quiet">
+                No forms made yet.{" "}
+                {can(role, LEADS) ? <Link href={`${base}/settings/forms/new`}>Make one</Link> : "An owner or manager can make one in Settings."}
+              </p>
+            )}
+          </section>
+
+          <section className="section">
+            <div className="section-head">
+              <h2>Their page</h2>
+            </div>
+            <p className="small quiet" style={{ marginTop: 0 }}>
+              One link where {p.first_name} sees what&apos;s booked, pays, and fills out forms{ws.industry === "clinic" ? ". It opens with their birth date." : "."}
+            </p>
+            <ActionForm action={portalLink.bind(null, slug, id)} reset={false} className="form tight">
+              <div className="actions">
+                <Submit className="btn ghost small" busy="Getting it…">
+                  Get the link
+                </Submit>
+                {p.phone && !p.sms_opt_out ? (
+                  <ActionButton action={textPortal.bind(null, slug, id)} className="btn ghost small" busy="Texting…">
+                    Text it to {p.first_name}
+                  </ActionButton>
+                ) : null}
+              </div>
+            </ActionForm>
+            {can(role, ["owner", "manager", "front_desk"]) ? (
+              <details className="fold small-fold">
+                <summary>Link went to the wrong person?</summary>
+                <ActionForm action={resetPortal.bind(null, slug, id)} reset={false} className="form tight">
+                  <p className="small quiet">A new link stops the old one at once.</p>
+                  <div>
+                    <Submit className="btn danger small" busy="Making a new one…">
+                      Make a new link
+                    </Submit>
+                  </div>
+                </ActionForm>
+              </details>
+            ) : null}
           </section>
 
           {own.some((f) => showCustom(f, (p.custom as Record<string, unknown>)?.[f.key])) ? (

@@ -5,6 +5,8 @@ import { acceptEstimate, addLine, recordPayment, removeLine, setInvoiceStatus } 
 import { MONEY } from "@/lib/act/run";
 import { InvoiceTag } from "@/components/bits";
 import { textPayLink } from "@/lib/act/collections";
+import { sendEstimate } from "@/lib/act/forms";
+import { REQUEST_STATUS } from "@/lib/forms";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { dateYear, fullName, money, qty, when } from "@/lib/format";
 import { has } from "@/lib/industry";
@@ -26,11 +28,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
     .eq("workspace_id", ws.id)
     .maybeSingle();
   if (!inv) notFound();
-  const [{ data: lines }, { data: payments }, { data: items }] = await Promise.all([
+  const [{ data: lines }, { data: payments }, { data: items }, { data: signing }] = await Promise.all([
     supabase.from("invoice_lines").select("*").eq("invoice_id", id).order("id"),
     supabase.from("payments").select("*").eq("invoice_id", id).order("received_at"),
     supabase.from("items").select("id, name, price, cost, unit, sellable").eq("workspace_id", ws.id).eq("active", true).order("name"),
+    inv.kind === "estimate"
+      ? supabase.from("form_requests").select("id, status, viewed_at, completed_at, signer_name, created_at, expires_at").eq("invoice_id", id).neq("status", "void").order("created_at", { ascending: false }).limit(1)
+      : Promise.resolve({ data: null }),
   ]);
+  const signReq = signing?.[0] ?? null;
   const editable = inv.status === "open" || inv.status === "draft";
   const owed = Number(inv.total) - Number(inv.paid);
   const isEstimate = inv.kind === "estimate";
@@ -44,7 +50,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
             {words.billing}
           </Link>
           <h1>
-            {KIND_LABEL[inv.kind]} {inv.number}
+            {inv.change_order ? "Change order" : KIND_LABEL[inv.kind]} {inv.number}
           </h1>
           <p className="lede">
             {inv.contact ? (
@@ -267,9 +273,42 @@ export default async function InvoicePage({ params }: { params: Promise<{ ws: st
           ) : (
             <section className="section">
               <div className="section-head">
-                <h2>What happens next</h2>
+                <h2>Get it signed</h2>
               </div>
-              <p className="quiet">When the client says yes, accept it. The estimate becomes an invoice line for line, and it shows on the job.</p>
+              {signReq ? (
+                <p className="small" style={{ marginTop: 0 }}>
+                  <Link href={`${base}/forms/${signReq.id}`}>
+                    {signReq.status === "completed"
+                      ? `Signed by ${signReq.signer_name} ${when(signReq.completed_at!, ws.timezone)}`
+                      : signReq.status === "declined"
+                        ? `Declined ${when(signReq.completed_at ?? signReq.created_at, ws.timezone)}`
+                        : signReq.status === "viewed"
+                          ? `Sent for signature. They opened it ${when(signReq.viewed_at!, ws.timezone)}`
+                          : `Sent for signature ${when(signReq.created_at, ws.timezone)}. Not opened yet`}
+                  </Link>
+                  {signReq.status === "completed" || signReq.status === "declined" ? null : <span className="quiet"> ({REQUEST_STATUS[signReq.status]})</span>}
+                </p>
+              ) : null}
+              {inv.status === "open" && inv.contact && Number(inv.total) > 0 ? (
+                <ActionForm action={sendEstimate.bind(null, slug, id)} className="form tight">
+                  <p className="small quiet" style={{ margin: 0 }}>
+                    {fullName(inv.contact)} reads it on their phone and signs to accept. Signing makes the invoice, line for line, and it shows on the job.
+                  </p>
+                  {inv.contact.phone ? (
+                    <label className="check">
+                      <input type="checkbox" name="text" value="yes" defaultChecked />
+                      <span>Text them the link</span>
+                    </label>
+                  ) : null}
+                  <div>
+                    <Submit className="btn small" busy="Sending…">
+                      {signReq && signReq.status !== "declined" ? "Send it again" : "Send it to sign"}
+                    </Submit>
+                  </div>
+                </ActionForm>
+              ) : inv.status === "open" ? (
+                <p className="quiet">{inv.contact ? "Add lines first, then send it to sign." : "Pick who it's for, then send it to sign."} Or accept it here when they say yes in person.</p>
+              ) : null}
             </section>
           )}
           {inv.contact && !isEstimate && inv.status === "open" && owed > 0 ? (

@@ -1537,6 +1537,157 @@ describe("sign-in security", () => {
   });
 });
 
+describe("forms, signatures and the customer's page", () => {
+  const later = (days: number, hour: number) => {
+    const d = new Date(Date.now() + days * 86400_000);
+    return `${d.toISOString().slice(0, 10)} ${String(hour).padStart(2, "0")}:30:00 America/Chicago`;
+  };
+  const pen = "M40 120 L60 90 L80 70 L100 90 L120 130 L140 100 L160 80 L200 110";
+
+  it("starts each trade with its own forms, and texts the marked ones after someone's first booking", async () => {
+    const names = async (ws: string) => (await q("select name from public.form_templates where workspace_id = $1 order by name", [ws])).map((r) => r.name);
+    expect(await names(demo.clinic.ws)).toEqual(["Consent to treat and privacy notice", "Financial policy", "New patient intake"]);
+    expect(await names(demo.contractor.ws)).toEqual(["Work authorization"]);
+    const ws = demo.wellness.ws;
+    const staff = (await one("insert into public.staff (workspace_id, name, bookable) values ($1, 'Forms Trainer', true) returning id", [ws])).id;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name, phone, lang) values ($1, 'Lupe', 'Garza', '2105550177', 'es') returning id", [ws])).id;
+    await as(demo.wellness.user, () => q("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Session', $4::timestamptz, $4::timestamptz + interval '1 hour')", [ws, c, staff, later(5, 9)]));
+    const sent = await q("select r.title, o.body, o.link_token, o.appointment_id from public.form_requests r join public.outbox o on o.dedupe = 'form:' || r.id where r.contact_id = $1 order by r.created_at, r.title", [c]);
+    expect(sent.map((x) => x.title)).toEqual(["Health questionnaire", "Liability waiver"]);
+    expect(sent[0].body).toMatch(/: antes de su cita, llene Health questionnaire: \{link\}$/);
+    expect(sent[0].link_token).toMatch(/^sign:[A-Za-z0-9_-]{24}$/);
+    expect(sent[0].appointment_id).toBeNull();
+    // A second booking doesn't send them again.
+    await as(demo.wellness.user, () => q("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Session', $4::timestamptz, $4::timestamptz + interval '1 hour')", [ws, c, staff, later(9, 9)]));
+    expect((await one("select count(*)::int n from public.form_requests where contact_id = $1", [c])).n).toBe(2);
+  });
+
+  it("sends a form, notes when it's opened, and seals the answers and signature", async () => {
+    const { user, ws } = demo.clinic;
+    const tpl = (await one("select id from public.form_templates where workspace_id = $1 and name = 'New patient intake'", [ws])).id;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name, dob) values ($1, 'Nora', 'Villa', '1990-04-12') returning id", [ws])).id;
+    const sent = (await as(user, () => one("select public.form_send($1, $2, $3) r", [ws, tpl, c]))).r as { id: string; token: string };
+    // Sending it again sends the same one, not a second copy.
+    expect(((await as(user, () => one("select public.form_send($1, $2, $3) r", [ws, tpl, c]))).r as { token: string }).token).toBe(sent.token);
+    // Nobody reads requests around the functions, and a stranger can't send one.
+    await expect(as(null, () => q("select id from public.form_requests"))).rejects.toThrow(/permission denied/);
+    await expect(as(demo.restaurant.user, () => q("select public.form_send($1, $2, $3)", [ws, tpl, c]))).rejects.toThrow(/Not allowed/);
+    // A change to the template afterward doesn't change what was sent.
+    await as(user, () => q("update public.form_templates set intro = 'Changed later' where id = $1", [tpl]));
+    const view = (await as(null, () => one("select public.sign_view($1) v", [sent.token]))).v as { status: string; snapshot: { intro: string; fields: { key: string }[] } };
+    expect(view.status).toBe("viewed");
+    expect(view.snapshot.intro).toMatch(/^Fill this out/);
+    const submit = (answers: object, method: string | null, path: string | null, name = "Nora Villa", agree = true) =>
+      as(null, () => one("select public.sign_submit($1, $2, $3, $4, $5, $6, '198.51.100.7', 'Test browser') s", [sent.token, JSON.stringify(answers), method, path, name, agree]));
+    const good = { dob: "1990-04-12", phone: "2105550110", emergency: "Ana Villa 2105550111", allergies: "None", extra: "not on the form" };
+    await expect(submit({ dob: "1990-04-12" }, "drawn", pen)).rejects.toThrow(/Still needed: Best phone number, Emergency contact, name and phone, Allergies/);
+    await expect(submit({ ...good, dob: "April 12" }, "drawn", pen)).rejects.toThrow(/Date of birth needs a date/);
+    await expect(submit(good, "drawn", "<svg onload=alert(1)>")).rejects.toThrow(/Sign in the box/);
+    await expect(submit(good, "drawn", pen, "Nora Villa", false)).rejects.toThrow(/agree to sign electronically/);
+    const sealed = (await submit(good, "drawn", pen)).s as { hash: string };
+    expect(sealed.hash).toMatch(/^[0-9a-f]{64}$/);
+    const row = await one("select status, answers, sign_method, sign_path, signer_ip, doc_hash from public.form_requests where id = $1", [sent.id]);
+    expect(row).toMatchObject({ status: "completed", sign_method: "drawn", sign_path: pen, signer_ip: "198.51.100.7", doc_hash: sealed.hash });
+    expect(Object.keys(row.answers as object)).not.toContain("extra");
+    expect((await q("select event from public.form_events where request_id = $1 order by at, id", [sent.id])).map((e) => e.event)).toEqual(["created", "viewed", "signed"]);
+    expect((await one("select body from public.messages where contact_id = $1 and channel = 'web' order by created_at desc limit 1", [c])).body).toBe("Filled out and signed New patient intake");
+    await expect(submit(good, "drawn", pen)).rejects.toThrow(/already signed/);
+    // Staff read the answers through form_open, which logs each look; a clinic's intake answers are for the owner and providers.
+    await expect(as(user, () => q("select answers from public.form_requests where id = $1", [sent.id]))).rejects.toThrow(/permission denied/);
+    expect(((await as(user, () => one("select public.form_open($1) o", [sent.id]))).o as { answers: { allergies: string } }).answers.allergies).toBe("None");
+    expect((await one("select count(*)::int n from public.audit_log where table_name = 'form' and row_id = $1", [sent.id])).n).toBe(1);
+    const desk = (await one("select app.create_auth_user('desk-forms@larkspur.example.com', 'desk-pass-12345', 'Desk') id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'front_desk', 'Desk')", [ws, desk]);
+    expect((await as(desk, () => one("select public.form_open($1) o", [sent.id]))).o).toEqual({ answers: null, hidden: true });
+    // What the signer sees afterward is the signature and the seal, not the answers.
+    const after = (await as(null, () => one("select public.sign_view($1) v", [sent.token]))).v as Record<string, unknown>;
+    expect(after.status).toBe("completed");
+    expect(JSON.stringify(after)).not.toMatch(/Ana Villa/);
+    // A form that's called off can't be signed.
+    const consent = (await one("select id from public.form_templates where workspace_id = $1 and name like 'Consent%'", [ws])).id;
+    const other = (await as(user, () => one("select public.form_send($1, $2, $3) r", [ws, consent, c]))).r as { id: string; token: string };
+    await as(user, () => q("select public.form_void($1)", [other.id]));
+    await expect(as(null, () => q("select public.sign_submit($1, '{\"notice\":\"yes\"}', 'typed', null, 'Nora Villa', true)", [other.token]))).rejects.toThrow(/called off/);
+  });
+
+  it("turns a signed estimate into the invoice, and records a declined change order", async () => {
+    const { user, ws } = demo.contractor;
+    const job = await one("select id, contact_id from public.jobs where workspace_id = $1 and contact_id is not null order by created_at limit 1", [ws]);
+    const estimate = async (changeOrder: boolean) => {
+      const id = (await as(user, () => one("insert into public.invoices (workspace_id, kind, contact_id, job_id, status, change_order) values ($1, 'estimate', $2, $3, 'open', $4) returning id", [ws, job.contact_id, job.id, changeOrder]))).id as string;
+      await as(user, () => q("insert into public.invoice_lines (workspace_id, invoice_id, kind, description, qty, unit_price) values ($1, $2, 'labor', 'Frame the opening', 6, 85), ($1, $2, 'material', 'Header lumber', 2, 64.5)", [ws, id]));
+      return id;
+    };
+    const est = await estimate(false);
+    const sent = (await as(user, () => one("select public.estimate_send($1, $2) r", [ws, est]))).r as { token: string; title: string };
+    expect(sent.title).toMatch(/^Estimate #\d+$/);
+    const view = (await as(null, () => one("select public.sign_view($1) v", [sent.token]))).v as { snapshot: { total: number; lines: unknown[]; body: string } };
+    expect(view.snapshot.lines).toHaveLength(2);
+    expect(view.snapshot.body).toMatch(/accept this estimate from .+ for \$639\.00 and authorize/);
+    await as(null, () => q("select public.sign_submit($1, '{}', 'typed', null, 'Pat Owner', true)", [sent.token]));
+    expect((await one("select status from public.invoices where id = $1", [est])).status).toBe("accepted");
+    const inv = await one("select total, status from public.invoices where workspace_id = $1 and notes = 'From estimate #' || (select number from public.invoices where id = $2)", [ws, est]);
+    expect(inv).toMatchObject({ status: "open" });
+    expect(Number(inv.total)).toBe(639);
+    // A change order declined online is marked declined, with the reason in the inbox.
+    const co = await estimate(true);
+    const coSent = (await as(user, () => one("select public.estimate_send($1, $2) r", [ws, co]))).r as { token: string; title: string };
+    expect(coSent.title).toMatch(/^Change order #\d+$/);
+    await as(null, () => q("select public.sign_decline($1, 'Over budget this month')", [coSent.token]));
+    expect((await one("select status from public.invoices where id = $1", [co])).status).toBe("declined");
+    expect((await one("select body from public.messages where contact_id = $1 and channel = 'web' order by created_at desc limit 1", [job.contact_id])).body).toMatch(/^Declined Change order #\d+: Over budget this month$/);
+    await expect(as(user, () => q("select public.estimate_send($1, $2)", [ws, co]))).rejects.toThrow(/already declined/);
+  });
+
+  it("opens a clinic patient's page only after their birth date, and locks out guessing", async () => {
+    const { user, ws } = demo.clinic;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name, dob) values ($1, 'Iris', 'Peña', '1979-11-30') returning id", [ws])).id;
+    const token = (await as(user, () => one("select public.portal_link($1, $2) t", [ws, c]))).t as string;
+    expect(((await as(null, () => one("select public.portal_view($1) v", [token]))).v as Record<string, unknown>).need_dob).toBe(true);
+    const unlock = async (dob: string) => (await as(null, () => one("select public.portal_unlock($1, $2::date) u", [token, dob]))).u as Record<string, unknown>;
+    for (let i = 0; i < 4; i++) expect(await unlock("1980-01-01")).toEqual({ wrong: true, locked: false });
+    expect(await unlock("1980-01-01")).toEqual({ wrong: true, locked: true });
+    expect(await unlock("1979-11-30")).toEqual({ locked: true });
+    await q("delete from app.portal_tries where contact_id = $1", [c]);
+    const session = (await unlock("1979-11-30")).session as string;
+    expect(session).toMatch(/^[A-Za-z0-9_-]{48}$/);
+    const page = (await as(null, () => one("select public.portal_view($1, $2) v", [token, session]))).v as Record<string, unknown>;
+    expect(page.first_name).toBe("Iris");
+    expect(((await as(null, () => one("select public.portal_view($1, $2) v", [token, "made-up-session"]))).v as Record<string, unknown>).need_dob).toBe(true);
+    // A new link shuts the old one and its sessions.
+    const fresh = (await as(user, () => one("select public.portal_reset($1, $2) t", [ws, c]))).t as string;
+    expect(fresh).not.toBe(token);
+    expect((await as(null, () => one("select public.portal_view($1, $2) v", [token, session]))).v).toBeNull();
+    expect(((await as(null, () => one("select public.portal_view($1, $2) v", [fresh, session]))).v as Record<string, unknown>).need_dob).toBe(true);
+    // No birth date on file, no page.
+    const nodob = (await one("insert into public.contacts (workspace_id, first_name) values ($1, 'Unknown') returning id", [ws])).id;
+    const t2 = (await as(user, () => one("select public.portal_link($1, $2) t", [ws, nodob]))).t as string;
+    expect(((await as(null, () => one("select public.portal_view($1) v", [t2]))).v as Record<string, unknown>).no_dob).toBe(true);
+  });
+
+  it("lets a customer see what's coming, pay, cancel a day ahead and write in, within limits", async () => {
+    const { user, ws } = demo.wellness;
+    const staff = (await one("select id from public.staff where workspace_id = $1 and name = 'Forms Trainer'", [ws])).id;
+    const c = (await one("insert into public.contacts (workspace_id, first_name, last_name, phone) values ($1, 'Omar', 'Reyes', '2105550178') returning id", [ws])).id;
+    const far = (await as(user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Session', $4::timestamptz, $4::timestamptz + interval '1 hour') returning id", [ws, c, staff, later(6, 14)]))).id;
+    const soon = (await as(user, () => one("insert into public.appointments (workspace_id, contact_id, staff_id, title, starts_at, ends_at) values ($1, $2, $3, 'Session', now() + interval '5 hours', now() + interval '6 hours') returning id", [ws, c, staff]))).id;
+    await as(user, () => q("insert into public.invoices (workspace_id, kind, contact_id, status, total) values ($1, 'invoice', $2, 'open', 45)", [ws, c]));
+    const token = (await as(user, () => one("select public.portal_link($1, $2) t", [ws, c]))).t as string;
+    const page = (await as(null, () => one("select public.portal_view($1) v", [token]))).v as { upcoming: { id: string; can_cancel: boolean }[]; pay: string; forms: { title: string }[] };
+    expect(page.upcoming.map((a) => [a.id, a.can_cancel])).toEqual([[soon, false], [far, true]]);
+    expect(page.pay).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(page.forms.map((f) => f.title)).toEqual(["Health questionnaire", "Liability waiver"]);
+    await expect(as(null, () => q("select public.portal_cancel($1, null, $2)", [token, soon]))).rejects.toThrow(/less than a day away/);
+    await as(null, () => q("select public.portal_cancel($1, null, $2)", [token, far]));
+    expect((await one("select status from public.appointments where id = $1", [far])).status).toBe("cancelled");
+    // Someone else's appointment isn't theirs to cancel.
+    const other = (await one("select id from public.appointments where workspace_id = $1 and status = 'booked' and contact_id <> $2 and starts_at > now() + interval '2 days' limit 1", [ws, c])).id;
+    await expect(as(null, () => q("select public.portal_cancel($1, null, $2)", [token, other]))).rejects.toThrow(/can't be cancelled here/);
+    for (let i = 0; i < 9; i++) await as(null, () => q("select public.portal_message($1, null, $2)", [token, `Question ${i}`]));
+    await expect(as(null, () => q("select public.portal_message($1, null, 'One more')", [token]))).rejects.toThrow(/a lot of messages/);
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

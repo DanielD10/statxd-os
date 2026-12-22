@@ -62,6 +62,9 @@ const TABLE: Record<string, string> = {
   check_ins: "check-in",
   time_off: "time off",
   time_entries: "time clock",
+  form_templates: "form",
+  form_requests: "form sent",
+  form: "opened signed form answers",
 };
 
 const toTime = (m: number | undefined) => (m == null ? "" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
@@ -105,6 +108,18 @@ export default async function Settings({ params, searchParams }: { params: Promi
             </p>
             <Link className="btn ghost" href={`/w/${slug}/settings/import`}>
               Bring data in
+            </Link>
+          </section>
+
+          <section className="section">
+            <div className="section-head">
+              <h2>Forms and signatures</h2>
+            </div>
+            <p className="small quiet" style={{ marginTop: 0 }}>
+              Intake forms, consents, waivers and agreements {words.people.toLowerCase()} fill out and sign on their phone, sent from anyone&apos;s page or on their own after a first booking.
+            </p>
+            <Link className="btn ghost" href={`/w/${slug}/settings/forms`}>
+              Edit the forms
             </Link>
           </section>
 

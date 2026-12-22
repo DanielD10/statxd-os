@@ -676,6 +676,7 @@ begin
   perform app.seed_collections(ws);
   perform app.seed_texts(ws);
   perform app.seed_books(ws);
+  perform app.seed_portal(ws);
 end $$;
 
 create or replace function app.make_demo(p_industry public.industry, p_name text, p_slug text, p_email text, p_hours jsonb, p_phone text, p_address text default null)

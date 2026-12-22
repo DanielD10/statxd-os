@@ -26,7 +26,7 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
   const ownValues = (job.custom as Record<string, unknown>) ?? {};
 
   const [{ data: docs }, { data: moves }, { data: items }, { data: crew }] = await Promise.all([
-    supabase.from("invoices").select("id, number, kind, status, total, paid, issued_on, due_on").eq("job_id", id).order("issued_on"),
+    supabase.from("invoices").select("id, number, kind, status, total, paid, issued_on, due_on, change_order").eq("job_id", id).order("issued_on").order("number"),
     supabase.from("stock_moves").select("id, qty, created_at, item:items(name, unit, cost)").eq("ref_type", "job").eq("ref_id", id).order("created_at", { ascending: false }),
     supabase.from("items").select("id, name, unit, on_hand").eq("workspace_id", ws.id).eq("active", true).gt("on_hand", 0).order("name"),
     supabase.from("staff").select("id, name, title, color").eq("workspace_id", ws.id).eq("active", true).order("created_at"),
@@ -99,16 +99,23 @@ export default async function JobPage({ params }: { params: Promise<{ ws: string
           <section className="section">
             <div className="section-head">
               <h2>Estimates and invoices</h2>
-              <ActionButton action={startEstimate.bind(null, slug, id)} className="btn ghost small" busy="Starting…">
-                New estimate
-              </ActionButton>
+              <span className="actions">
+                {(docs ?? []).some((d) => d.kind === "estimate" && d.status === "accepted") ? (
+                  <ActionButton action={startEstimate.bind(null, slug, id, true)} className="btn ghost small" busy="Starting…">
+                    New change order
+                  </ActionButton>
+                ) : null}
+                <ActionButton action={startEstimate.bind(null, slug, id, false)} className="btn ghost small" busy="Starting…">
+                  New estimate
+                </ActionButton>
+              </span>
             </div>
             <ul className="lines">
               {(docs ?? []).map((d) => (
                 <li key={d.id}>
                   <span>
                     <Link href={`${base}/billing/${d.id}`}>
-                      {d.kind === "estimate" ? "Estimate" : "Invoice"} {d.number}
+                      {d.change_order ? "Change order" : d.kind === "estimate" ? "Estimate" : "Invoice"} {d.number}
                     </Link>
                     <span className="sub">{shortDate(d.issued_on)}</span>
                   </span>

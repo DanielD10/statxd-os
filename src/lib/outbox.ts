@@ -21,7 +21,10 @@ type Outcome = { status: "sent" | "logged" | "held" | "failed" | "skipped"; note
 
 /** The text as it goes out: pay links and the booking page filled in. */
 export function fill(row: Pick<Claimed, "body" | "link_token" | "workspace">, site = siteUrl()): string {
-  return row.body.replaceAll("{link}", row.link_token ? `${site}/pay/${row.link_token}` : site).replaceAll("{book}", `${site}/p/${row.workspace.slug}`);
+  // A link token is a pay link, unless it names a form to fill out (sign:).
+  const t = row.link_token ?? "";
+  const link = !t ? site : t.startsWith("sign:") ? `${site}/sign/${t.slice(5)}` : `${site}/pay/${t}`;
+  return row.body.replaceAll("{link}", link).replaceAll("{book}", `${site}/p/${row.workspace.slug}`);
 }
 
 /** Whether a text may go, and how. Demos never send; a clinic's wait for the agreements behind them. */

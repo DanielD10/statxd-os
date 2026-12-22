@@ -50,6 +50,9 @@ export default async function People({ params, searchParams }: { params: Promise
             <input name="q" type="search" defaultValue={q} placeholder="Name, phone or email" />
           </label>
           <button className="btn ghost">Search</button>
+          <Link className="btn ghost" href={`${base}/forms`}>
+            Forms sent
+          </Link>
         </form>
       </div>
 

@@ -27,7 +27,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
 
   let q = supabase
     .from("invoices")
-    .select("id, number, kind, status, total, paid, issued_on, due_on, contact:contacts(id, first_name, last_name), job:jobs(id, title)")
+    .select("id, number, kind, status, total, paid, issued_on, due_on, change_order, contact:contacts(id, first_name, last_name), job:jobs(id, title)")
     .eq("workspace_id", ws.id)
     .order("issued_on", { ascending: false })
     .order("number", { ascending: false })
@@ -103,7 +103,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
                     <tr key={i.id}>
                       <td>
                         <Link href={`${base}/billing/${i.id}`}>
-                          {i.kind === "estimate" ? "Estimate" : i.kind === "sale" ? "Sale" : "Invoice"} {i.number}
+                          {i.change_order ? "Change order" : i.kind === "estimate" ? "Estimate" : i.kind === "sale" ? "Sale" : "Invoice"} {i.number}
                         </Link>
                       </td>
                       <td>

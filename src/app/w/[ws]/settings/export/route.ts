@@ -20,6 +20,7 @@ const TABLES = [
   "pay_runs", "pay_stubs", "pay_run_items", "payroll_settings", "payroll_deductions",
   "ledger_accounts", "journal_entries", "journal_lines", "expenses", "bills", "bill_lines", "bill_payments", "bank_lines", "bank_rules", "reconciliations", "books_settings",
   "messages", "calls", "outbox", "waitlist", "team_posts", "snippets", "dictionary_words", "custom_fields", "auto_texts", "voice_settings",
+  "form_templates", "form_requests", "form_events",
   "members", "import_batches", "audit_log",
 ] as const;
 
@@ -36,7 +37,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ ws: str
   const counts: string[] = [];
   for (const t of TABLES) {
     const rows: Record<string, unknown>[] = [];
-    for (let from = 0; ; from += 1000) {
+    // Signed forms' answers are read through a function that checks for the owner, not straight off the table.
+    if (t === "form_requests") {
+      const { data } = await supabase.rpc("forms_export", { p_ws: ws.id });
+      rows.push(...((data ?? []) as Record<string, unknown>[]));
+    }
+    for (let from = 0; t !== "form_requests"; from += 1000) {
       const { data, error } = await supabase
         .from(t as never)
         .select("*")

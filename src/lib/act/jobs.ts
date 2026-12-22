@@ -74,7 +74,8 @@ export async function issueMaterial(slug: string, jobId: string, fd: FormData) {
   });
 }
 
-export async function startEstimate(slug: string, jobId: string) {
+/** An estimate for the job, or a change order: an estimate for added work once the job is sold. */
+export async function startEstimate(slug: string, jobId: string, changeOrder = false) {
   return run(
     slug,
     async ({ supabase, ws, base }) => {
@@ -82,12 +83,15 @@ export async function startEstimate(slug: string, jobId: string) {
       const est = must(
         await supabase
           .from("invoices")
-          .insert({ workspace_id: ws.id, kind: "estimate", contact_id: job.contact_id, job_id: jobId, status: "open", tax_rate: ws.tax_rate })
+          .insert({ workspace_id: ws.id, kind: "estimate", contact_id: job.contact_id, job_id: jobId, status: "open", tax_rate: ws.tax_rate, change_order: changeOrder })
           .select("id")
           .single(),
       );
-      await supabase.from("jobs").update({ stage: "estimating" }).eq("id", jobId).eq("stage", "lead");
-      return done("Estimate started. Add labor and materials.", `${base}/billing/${est.id}`);
+      if (!changeOrder) await supabase.from("jobs").update({ stage: "estimating" }).eq("id", jobId).eq("stage", "lead");
+      return done(
+        changeOrder ? "Change order started. Add the extra work, then send it to sign." : "Estimate started. Add labor and materials.",
+        `${base}/billing/${est.id}`,
+      );
     },
     MONEY,
   );

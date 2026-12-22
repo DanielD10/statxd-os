@@ -3835,3 +3835,572 @@ fieldset[disabled] .import-drop {
 .plain-list.numbered {
   list-style: decimal;
 }
+
+/* ─────────────── forms people fill out and sign ─────────────── */
+
+.sign-title {
+  margin: 26px 0 4px;
+  font-size: 26px;
+  font-stretch: 112%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.sign-sub {
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+.sign-hi {
+  margin: 10px 0 20px;
+  font-size: 17px;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+/* The terms read like a page from a legal pad: a red margin line down the left. */
+.sign-terms {
+  margin: 18px 0 22px;
+  padding: 4px 0 4px 18px;
+  border-left: 2px solid var(--margin);
+  font-size: 15.5px;
+  line-height: 1.55;
+  max-width: 66ch;
+}
+
+.sign-terms p + p {
+  margin-top: 10px;
+}
+
+.sign-terms.one {
+  margin-top: 16px;
+}
+
+.sign-estimate tfoot td {
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.sign-estimate tfoot tr.total td {
+  border-top: 2px solid var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.sign-notes {
+  color: var(--ink-2);
+  font-size: 15px;
+  white-space: pre-line;
+}
+
+.sign-form {
+  display: grid;
+  gap: 22px;
+  margin-top: 8px;
+}
+
+.sign-fields {
+  display: grid;
+  gap: 18px;
+}
+
+.sign-fields .field,
+.sign-block .field {
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.sign-fields .field .hint {
+  font-size: 13.5px;
+}
+
+.sign-fields .field input,
+.sign-fields .field textarea,
+.sign-block .field input {
+  font-size: 16px;
+  padding: 11px 12px;
+}
+
+.optional {
+  font-weight: 420;
+  color: var(--ink-3);
+}
+
+.choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.choices legend {
+  margin-bottom: 6px;
+}
+
+.choices > div {
+  display: grid;
+  gap: 8px;
+}
+
+.choices > div.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.sign-fields .check,
+.sign-block .check {
+  font-size: 15.5px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+.sign-fields .check input,
+.sign-block .check input {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  flex: none;
+}
+
+.sign-block {
+  border: 0;
+  margin: 0;
+  padding: 18px 0 0;
+  border-top: 2px solid var(--ink);
+  display: grid;
+  gap: 14px;
+}
+
+.sign-block legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  font-size: 19px;
+  font-weight: 700;
+  font-stretch: 110%;
+}
+
+.sign-how {
+  display: flex;
+  gap: 22px;
+  font-size: 15px;
+}
+
+.sign-how label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sign-how input {
+  accent-color: var(--blue);
+}
+
+/* The pad is a sheet with a signature line and an × at its start, as on paper. */
+.sign-pad {
+  position: relative;
+  aspect-ratio: 3 / 1;
+  width: 100%;
+  background: var(--sheet);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.sign-pad canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sign-pad::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 24%;
+  border-bottom: 1px solid var(--ink-3);
+  pointer-events: none;
+}
+
+.sign-line {
+  position: absolute;
+  left: 2.5%;
+  bottom: 24%;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.sign-hint {
+  position: absolute;
+  right: 6%;
+  bottom: 9%;
+  font-size: 13px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.sign-clear {
+  position: absolute;
+  right: 4%;
+  top: 8%;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--blue-ink);
+  background: none;
+  border: 0;
+  padding: 6px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.typed-preview {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 6% 9%;
+}
+
+.typed-preview span {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(34px, 9vw, 52px);
+  line-height: 1;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sign-agree {
+  padding: 12px 14px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.sign-form > .status:empty {
+  display: none;
+}
+
+.sign-form > .status:focus {
+  outline: none;
+}
+
+.sign-decline {
+  margin-top: 26px;
+}
+
+.sign-decline > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-decoration: underline;
+}
+
+.sign-decline .form {
+  margin-top: 12px;
+  max-width: 480px;
+}
+
+.sign-done .sign-terms {
+  margin-top: 8px;
+}
+
+.sign-sealed {
+  margin: 22px 0 18px;
+  padding-top: 14px;
+  border-top: 2px solid var(--ink);
+  display: grid;
+  gap: 6px;
+}
+
+.signature {
+  display: block;
+  width: min(100%, 360px);
+  height: auto;
+  color: var(--ink);
+}
+
+.signature.typed {
+  width: auto;
+  font-size: 44px;
+  line-height: 1.1;
+  padding: 4px 0;
+}
+
+.seal {
+  font-variant-numeric: tabular-nums;
+  word-break: break-all;
+}
+
+/* ─────────────── the customer's own page ─────────────── */
+
+.portal-part {
+  margin-top: 30px;
+}
+
+.portal-part h2 {
+  font-size: 19px;
+  font-weight: 700;
+  font-stretch: 110%;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 4px;
+}
+
+.portal-part.todo h2 {
+  box-shadow: inset 0 -0.45em 0 var(--mark);
+  display: inline-block;
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 10px;
+}
+
+.portal-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.portal-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.portal-list .sub {
+  display: block;
+  color: var(--ink-3);
+  font-size: 14px;
+  margin-top: 2px;
+}
+
+.portal-list .action-button {
+  flex: none;
+}
+
+.portal-owed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  margin: 14px 0 12px;
+}
+
+.portal-owed .pay-total {
+  margin: 0;
+}
+
+.portal-owed .btn.big {
+  width: auto;
+}
+
+.portal-gate {
+  margin-top: 8px;
+  max-width: 460px;
+}
+
+.dob-row {
+  display: grid;
+  grid-template-columns: 1.6fr 0.8fr 1fr;
+  gap: 10px;
+}
+
+.dob-row .field select,
+.dob-row .field input {
+  font-size: 16px;
+  height: 48px;
+  padding: 0 10px;
+}
+
+/* ─────────────── building a form ─────────────── */
+
+.builder-questions {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.builder-questions legend {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+
+.builder-questions ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: q;
+  display: grid;
+  gap: 10px;
+}
+
+.builder-q {
+  counter-increment: q;
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 12px 40px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--margin);
+  border-radius: var(--radius);
+}
+
+/* Questions are numbered because their order is the order people answer them in. */
+.builder-q::before {
+  content: counter(q);
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.builder-q-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.builder-q-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.builder-switches {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.section.narrow {
+  max-width: 760px;
+}
+
+/* ─────────────── a signed copy, in the app ─────────────── */
+
+.form-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.signed-copy {
+  max-width: 820px;
+}
+
+.answers {
+  margin: 8px 0 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.answers > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.answers dt {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.answers dd {
+  white-space: pre-line;
+}
+
+.answers.record {
+  margin-top: 14px;
+}
+
+.answers.record > div {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+}
+
+.mono-break {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.form.tight {
+  gap: 8px;
+}
+
+.send-form {
+  margin-top: 10px;
+}
+
+.small-fold {
+  margin-top: 10px;
+}
+
+.small-fold > summary {
+  font-size: 13px;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  .sign .front-head p,
+  .no-print,
+  .pay-foot {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .signed-copy .print-only h1 {
+    font-size: 22px;
+  }
+
+  .signed-copy .print-only h2 {
+    font-size: 17px;
+    margin: 4px 0 14px;
+  }
+}
+
+@media (max-width: 560px) {
+  .builder-q-main,
+  .answers > div {
+    grid-template-columns: 1fr;
+  }
+
+  .dob-row {
+    grid-template-columns: 1.4fr 0.8fr 1fr;
+  }
+
+  .portal-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -1063,6 +1063,7 @@ export type Database = {
           prior_visit_on: string | null;
           custom: Json;
           sms_opt_out: boolean;
+          portal_token: string | null;
         };
         Insert: {
           id?: string;
@@ -1085,6 +1086,7 @@ export type Database = {
           prior_visit_on?: string | null;
           custom?: Json;
           sms_opt_out?: boolean;
+          portal_token?: string | null;
         };
         Update: {
           id?: string;
@@ -1107,6 +1109,7 @@ export type Database = {
           prior_visit_on?: string | null;
           custom?: Json;
           sms_opt_out?: boolean;
+          portal_token?: string | null;
         };
         Relationships: [
           { foreignKeyName: "contacts_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -1623,6 +1626,163 @@ export type Database = {
           { foreignKeyName: "field_tickets_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
         ];
       };
+      form_events: {
+        Row: {
+          id: number;
+          workspace_id: string;
+          request_id: string;
+          event: string;
+          detail: string;
+          at: string;
+        };
+        Insert: {
+          id?: number;
+          workspace_id: string;
+          request_id: string;
+          event: string;
+          detail?: string;
+          at?: string;
+        };
+        Update: {
+          id?: number;
+          workspace_id?: string;
+          request_id?: string;
+          event?: string;
+          detail?: string;
+          at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "form_events_request_id_fkey"; columns: ["request_id"]; isOneToOne: false; referencedRelation: "form_requests"; referencedColumns: ["id"] },
+          { foreignKeyName: "form_events_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      form_requests: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          template_id: string | null;
+          contact_id: string;
+          kind: string;
+          invoice_id: string | null;
+          title: string;
+          token: string;
+          status: string;
+          snapshot: Json;
+          answers: Json | null;
+          sign_method: string | null;
+          sign_path: string | null;
+          signer_name: string | null;
+          signer_ip: string | null;
+          signer_agent: string | null;
+          doc_hash: string | null;
+          decline_reason: string | null;
+          created_at: string;
+          viewed_at: string | null;
+          completed_at: string | null;
+          expires_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          template_id?: string | null;
+          contact_id: string;
+          kind?: string;
+          invoice_id?: string | null;
+          title: string;
+          token: string;
+          status?: string;
+          snapshot: Json;
+          answers?: Json | null;
+          sign_method?: string | null;
+          sign_path?: string | null;
+          signer_name?: string | null;
+          signer_ip?: string | null;
+          signer_agent?: string | null;
+          doc_hash?: string | null;
+          decline_reason?: string | null;
+          created_at?: string;
+          viewed_at?: string | null;
+          completed_at?: string | null;
+          expires_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          template_id?: string | null;
+          contact_id?: string;
+          kind?: string;
+          invoice_id?: string | null;
+          title?: string;
+          token?: string;
+          status?: string;
+          snapshot?: Json;
+          answers?: Json | null;
+          sign_method?: string | null;
+          sign_path?: string | null;
+          signer_name?: string | null;
+          signer_ip?: string | null;
+          signer_agent?: string | null;
+          doc_hash?: string | null;
+          decline_reason?: string | null;
+          created_at?: string;
+          viewed_at?: string | null;
+          completed_at?: string | null;
+          expires_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "form_requests_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
+          { foreignKeyName: "form_requests_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] },
+          { foreignKeyName: "form_requests_template_id_fkey"; columns: ["template_id"]; isOneToOne: false; referencedRelation: "form_templates"; referencedColumns: ["id"] },
+          { foreignKeyName: "form_requests_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
+      form_templates: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          name: string;
+          kind: string;
+          intro: string;
+          body: string;
+          fields: Json;
+          needs_signature: boolean;
+          auto_send: boolean;
+          active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          name: string;
+          kind?: string;
+          intro?: string;
+          body?: string;
+          fields?: Json;
+          needs_signature?: boolean;
+          auto_send?: boolean;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          name?: string;
+          kind?: string;
+          intro?: string;
+          body?: string;
+          fields?: Json;
+          needs_signature?: boolean;
+          auto_send?: boolean;
+          active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: "form_templates_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
+        ];
+      };
       immunizations: {
         Row: {
           id: string;
@@ -1905,6 +2065,7 @@ export type Database = {
           notes: string;
           created_at: string;
           opening: boolean;
+          change_order: boolean;
         };
         Insert: {
           id?: string;
@@ -1925,6 +2086,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           opening?: boolean;
+          change_order?: boolean;
         };
         Update: {
           id?: string;
@@ -1945,6 +2107,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           opening?: boolean;
+          change_order?: boolean;
         };
         Relationships: [
           { foreignKeyName: "invoices_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
@@ -4307,7 +4470,13 @@ export type Database = {
       demo_prepare: { Args: { p_industry: Database["public"]["Enums"]["industry"]; p_password: string }; Returns: string };
       demo_remit_claims: { Args: { p_ws: string }; Returns: Json };
       draft_reorders: { Args: { p_ws: string }; Returns: number };
+      estimate_send: { Args: { p_ws: string; p_invoice: string }; Returns: Json };
       field_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
+      form_open: { Args: { p_request: string }; Returns: Json };
+      form_send: { Args: { p_ws: string; p_template: string; p_contact: string }; Returns: Json };
+      form_texted: { Args: { p_request: string; p_detail: string }; Returns: undefined };
+      form_void: { Args: { p_request: string }; Returns: undefined };
+      forms_export: { Args: { p_ws: string }; Returns: Json };
       free_times: { Args: { p_ws: string; p_service: string; p_day: string }; Returns: Json };
       get_chart: { Args: { p_contact: string }; Returns: Json };
       import_chunk: { Args: { p_ws: string; p_entity: string; p_rows: Json; p_batch?: string; p_file?: string; p_source?: string; p_offset?: number }; Returns: Json };
@@ -4343,6 +4512,12 @@ export type Database = {
       pay_stub_view: { Args: { p_stub: string }; Returns: Json };
       pay_view: { Args: { p_token: string }; Returns: Json };
       payroll_report: { Args: { p_ws: string; p_year: number; p_quarter?: number }; Returns: Json };
+      portal_cancel: { Args: { p_token: string; p_session: string; p_appointment: string }; Returns: undefined };
+      portal_link: { Args: { p_ws: string; p_contact: string }; Returns: string };
+      portal_message: { Args: { p_token: string; p_session: string; p_body: string }; Returns: undefined };
+      portal_reset: { Args: { p_ws: string; p_contact: string }; Returns: string };
+      portal_unlock: { Args: { p_token: string; p_dob: string }; Returns: Json };
+      portal_view: { Args: { p_token: string; p_session?: string }; Returns: Json };
       production_report: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       qbo_day_totals: { Args: { p_ws: string; p_from: string; p_to: string }; Returns: Json };
       receive_po: { Args: { p_po: string; p_lots?: Json }; Returns: undefined };
@@ -4358,6 +4533,9 @@ export type Database = {
       set_stripe_webhook_secret: { Args: { p_secret: string }; Returns: undefined };
       set_vendor_agreement: { Args: { p_vendor: string; p_status: string; p_signed_on: string; p_note: string }; Returns: undefined };
       setup_open: { Args: never; Returns: boolean };
+      sign_decline: { Args: { p_token: string; p_reason: string }; Returns: undefined };
+      sign_submit: { Args: { p_token: string; p_answers: Json; p_method: string; p_path: string; p_name: string; p_agree: boolean; p_ip?: string; p_agent?: string }; Returns: Json };
+      sign_view: { Args: { p_token: string }; Returns: Json };
       status_ping: { Args: never; Returns: Json };
       storefront: { Args: { p_slug: string }; Returns: Json };
       stripe_event: { Args: { p_body: string; p_signature: string }; Returns: string };
