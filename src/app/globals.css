@@ -4539,3 +4539,17 @@ fieldset[disabled] .import-drop {
 #card .form.tight {
   margin-top: 10px;
 }
+
+.check-run {
+  margin: -12px 0 22px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--blue);
+  background: var(--sheet);
+  display: grid;
+  gap: 6px;
+  max-width: 820px;
+}
+
+.check-run p {
+  margin: 0;
+}

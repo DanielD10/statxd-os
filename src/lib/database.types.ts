@@ -1391,6 +1391,8 @@ export type Database = {
           bank_account_last4: string | null;
           bank_type: string;
           tip_code: string;
+          check_employee: string | null;
+          check_onboard: string;
         };
         Insert: {
           staff_id: string;
@@ -1420,6 +1422,8 @@ export type Database = {
           bank_account_last4?: string | null;
           bank_type?: string;
           tip_code?: string;
+          check_employee?: string | null;
+          check_onboard?: string;
         };
         Update: {
           staff_id?: string;
@@ -1449,6 +1453,8 @@ export type Database = {
           bank_account_last4?: string | null;
           bank_type?: string;
           tip_code?: string;
+          check_employee?: string | null;
+          check_onboard?: string;
         };
         Relationships: [
           { foreignKeyName: "employees_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: true; referencedRelation: "staff"; referencedColumns: ["id"] },
@@ -3056,6 +3062,11 @@ export type Database = {
           approved_at: string | null;
           approved_by: string | null;
           paid_at: string | null;
+          check_payroll: string | null;
+          check_status: string | null;
+          check_totals: Json | null;
+          check_error: string | null;
+          check_sent_at: string | null;
         };
         Insert: {
           id?: string;
@@ -3076,6 +3087,11 @@ export type Database = {
           approved_at?: string | null;
           approved_by?: string | null;
           paid_at?: string | null;
+          check_payroll?: string | null;
+          check_status?: string | null;
+          check_totals?: Json | null;
+          check_error?: string | null;
+          check_sent_at?: string | null;
         };
         Update: {
           id?: string;
@@ -3096,6 +3112,11 @@ export type Database = {
           approved_at?: string | null;
           approved_by?: string | null;
           paid_at?: string | null;
+          check_payroll?: string | null;
+          check_status?: string | null;
+          check_totals?: Json | null;
+          check_error?: string | null;
+          check_sent_at?: string | null;
         };
         Relationships: [
           { foreignKeyName: "pay_runs_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: false; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -3446,6 +3467,10 @@ export type Database = {
           bank_type: string;
           ach_company_id: string;
           ach_balanced: boolean;
+          check_company: string | null;
+          check_workplace: string | null;
+          check_status: string;
+          check_steps: string[];
         };
         Insert: {
           workspace_id: string;
@@ -3471,6 +3496,10 @@ export type Database = {
           bank_type?: string;
           ach_company_id?: string;
           ach_balanced?: boolean;
+          check_company?: string | null;
+          check_workplace?: string | null;
+          check_status?: string;
+          check_steps?: string[];
         };
         Update: {
           workspace_id?: string;
@@ -3496,6 +3525,10 @@ export type Database = {
           bank_type?: string;
           ach_company_id?: string;
           ach_balanced?: boolean;
+          check_company?: string | null;
+          check_workplace?: string | null;
+          check_status?: string;
+          check_steps?: string[];
         };
         Relationships: [
           { foreignKeyName: "payroll_settings_workspace_id_fkey"; columns: ["workspace_id"]; isOneToOne: true; referencedRelation: "workspaces"; referencedColumns: ["id"] },
@@ -4658,7 +4691,12 @@ export type Database = {
       card_charge_update: { Args: { p_charge: string; p_status: string; p_payment_intent?: string; p_error?: string; p_code?: string }; Returns: undefined };
       change_stock: { Args: { p_item: string; p_reason: string; p_qty: number; p_note?: string }; Returns: undefined };
       chart_action: { Args: { p_contact: string; p_kind: string; p_data: Json }; Returns: Json };
+      check_company_status: { Args: { p_ws: string; p_onboard: string; p_steps: string[] }; Returns: undefined };
+      check_connect: { Args: { p_ws: string; p_company: string; p_workplace: string }; Returns: undefined };
+      check_employee_set: { Args: { p_ws: string; p_staff: string; p_check: string; p_onboard: string }; Returns: undefined };
+      check_event: { Args: { p_body: string; p_signature: string; p_event_id?: string }; Returns: string };
       check_in: { Args: { p_contact: string }; Returns: Json };
+      check_run_set: { Args: { p_run: string; p_payroll: string; p_status: string; p_totals: Json; p_error: string }; Returns: undefined };
       claim_action: { Args: { p_claim: string; p_kind: string; p_data?: Json }; Returns: Json };
       claim_export: { Args: { p_batch: string }; Returns: Json };
       claim_save: { Args: { p_claim: string; p_data: Json }; Returns: string };
@@ -4740,6 +4778,7 @@ export type Database = {
       remit_post: { Args: { p_ws: string; p_remit: Json }; Returns: Json };
       request_estimate: { Args: { p_slug: string; p_data: Json }; Returns: Json };
       saved_card_set: { Args: { p_card: string; p_autopay: boolean; p_remove?: boolean }; Returns: undefined };
+      set_check_webhook_key: { Args: { p_key: string }; Returns: undefined };
       set_compliance: { Args: { p_ws: string; p_key: string; p_done: boolean }; Returns: Json };
       set_idle_minutes: { Args: { p_ws: string; p_minutes: number }; Returns: undefined };
       set_require_mfa: { Args: { p_ws: string; p_on: boolean }; Returns: undefined };

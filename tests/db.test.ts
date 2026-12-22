@@ -1825,6 +1825,57 @@ describe("cards on file, autopay and card readers", () => {
   });
 });
 
+describe("payroll taxes filed through Check", () => {
+  const key = "check_webhook_key_0123456789abcdefghij";
+  const sign = (body: string) => createHmac("sha256", key).update(body).digest("hex");
+  const post = (ev: object, id = "") => {
+    const body = JSON.stringify(ev);
+    return as(null, async () => (await one("select public.check_event($1, $2, $3) r", [body, sign(body), id])).r as string);
+  };
+
+  it("lets only the owner connect a real business, and takes Check's word only with its signature", async () => {
+    const admin = (await one("select app.create_auth_user('ops4@statxd.example.com', 'ops4-pass-12345', 'Ops Four') id")).id as string;
+    await q("insert into public.platform_admins (user_id) values ($1)", [admin]);
+    await expect(as(demo.contractor.user, () => q("select public.set_check_webhook_key($1)", [key]))).rejects.toThrow(/Only StatXD/);
+    await as(admin, () => q("select public.set_check_webhook_key($1)", [key]));
+    await expect(as(demo.contractor.user, () => q("select public.check_connect($1, 'com_Demo000001', 'wrk_Demo000001')", [demo.contractor.ws]))).rejects.toThrow(/demo doesn't file/);
+    const owner = (await one("select app.create_auth_user('owner@paybiz.example.com', 'owner-pass-12345', 'Pay Owner') id")).id as string;
+    const mgr = (await one("select app.create_auth_user('mgr@paybiz.example.com', 'mgr-pass-123456', 'Pay Manager') id")).id as string;
+    const ws = (await one("insert into public.workspaces (name, slug, industry) values ('Pay Biz', 'pay-biz', 'contractor') returning id")).id as string;
+    await q("insert into public.members (workspace_id, user_id, role, name) values ($1, $2, 'owner', 'Pay Owner'), ($1, $3, 'manager', 'Pay Manager')", [ws, owner, mgr]);
+    await expect(as(mgr, () => q("select public.check_connect($1, 'com_PayBiz00001', 'wrk_PayBiz00001')", [ws]))).rejects.toThrow(/Only the owner/);
+    await as(owner, () => q("select public.check_connect($1, 'com_PayBiz00001', 'wrk_PayBiz00001')", [ws]));
+    expect(await one("select check_status from public.payroll_settings where workspace_id = $1", [ws])).toEqual({ check_status: "onboarding" });
+    // Check says the bank account is still missing, then that setup is done.
+    const company = (status: string, steps: string[]) => ({ event: "updated", data: { id: "com_PayBiz00001", onboard: { status, remaining_steps: steps } } });
+    const bad = JSON.stringify(company("completed", []));
+    await expect(as(null, () => q("select public.check_event($1, 'deadbeef', '')", [bad]))).rejects.toThrow(/Bad signature/);
+    expect(await post(company("blocking", ["bank_account"]), "evt_c1")).toBe("company");
+    expect(await one("select check_status, check_steps from public.payroll_settings where workspace_id = $1", [ws])).toEqual({ check_status: "onboarding", check_steps: ["bank_account"] });
+    expect(await post(company("completed", []), "evt_c2")).toBe("company");
+    expect(await post(company("blocking", ["bank_account"]), "evt_c2")).toBe("duplicate");
+    expect((await one("select check_status from public.payroll_settings where workspace_id = $1", [ws])).check_status).toBe("ready");
+  });
+
+  it("follows a run sent to Check until Check says everyone is paid", async () => {
+    // The latest run, as it stands once approved and before anyone marks it paid.
+    const run = await one("update public.pay_runs set status = 'approved', paid_at = null where id = (select id from public.pay_runs order by pay_date desc limit 1) returning id, workspace_id");
+    const ws = run.workspace_id as string;
+    const owner = (await one("select user_id from public.members where workspace_id = $1 and role = 'owner' limit 1", [ws])).user_id as string;
+    const draft = await one("select id from public.pay_runs where workspace_id = $1 and status = 'draft' limit 1", [ws]);
+    if (draft) await expect(as(owner, () => q("select public.check_run_set($1, 'pay_Draft000001', 'pending', null, '')", [draft.id]))).rejects.toThrow(/Approve the run first/);
+    await as(owner, () => q("select public.check_run_set($1, 'pay_Run00000001', 'pending', '{\"net\": 1234.56}', '')", [run.id]));
+    await expect(as(owner, () => q("select public.check_run_set($1, null, 'shipped', null, '')", [run.id]))).rejects.toThrow(/Not a status Check uses/);
+    // Once it's with Check, a stale "draft" from the desk doesn't pull it back.
+    await as(owner, () => q("select public.check_run_set($1, null, 'draft', null, 'late')", [run.id]));
+    expect((await one("select check_status from public.pay_runs where id = $1", [run.id])).check_status).toBe("pending");
+    expect(await post({ event: "updated", data: { id: "pay_Run00000001", status: "processing" } }, "evt_p1")).toBe("payroll processing");
+    expect(await post({ event: "updated", data: { id: "pay_Run00000001", status: "paid" } }, "evt_p2")).toBe("payroll paid");
+    expect(await one("select status, check_status from public.pay_runs where id = $1", [run.id])).toEqual({ status: "paid", check_status: "paid" });
+    expect(await post({ event: "updated", data: { id: "pay_SomeoneElse1", status: "paid" } }, "evt_p3")).toBe("unknown");
+  });
+});
+
 describe("StatXD's business associate agreements", () => {
   it("keeps real patient data off until the database and hosting agreements are signed", async () => {
     await q("update public.vendor_agreements set status = 'needed', signed_on = null");

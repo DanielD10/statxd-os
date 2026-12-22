@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { refreshRunFromCheck, sendRunToCheck } from "@/lib/act/check";
 import { runChange } from "@/lib/act/payroll";
 import { RunTag } from "@/components/bits";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
@@ -28,6 +29,15 @@ const kinds = (earn: Earning[]) => {
   return words.length ? words.join(", ").replace(/^./, (c) => c.toUpperCase()) : "";
 };
 
+const CHECK_STATUS: Record<string, string> = {
+  draft: "Not sent",
+  pending: "With Check",
+  processing: "Paying",
+  paid: "Paid by Check",
+  partially_paid: "Partly paid",
+  failed: "Bank debit failed",
+};
+
 export default async function PayRun({ params }: { params: Promise<{ ws: string; run: string }> }) {
   const { ws: slug, run: runId } = await params;
   const ctx = await loadWorkspace(slug);
@@ -40,7 +50,7 @@ export default async function PayRun({ params }: { params: Promise<{ ws: string;
     supabase.from("pay_stubs").select("*, staff(name, title)").eq("run_id", r.id),
     supabase.from("pay_run_items").select("*, staff(name)").eq("run_id", r.id).order("kind"),
     supabase.from("employees").select("staff_id, kind, staff(name, active)").eq("workspace_id", ws.id),
-    supabase.from("payroll_settings").select("bank_routing, bank_account_last4, ach_company_id").eq("workspace_id", ws.id).maybeSingle(),
+    supabase.from("payroll_settings").select("bank_routing, bank_account_last4, ach_company_id, check_status").eq("workspace_id", ws.id).maybeSingle(),
   ]);
   const rows = (stubs ?? []).sort((a, b) => (a.staff?.name ?? "").localeCompare(b.staff?.name ?? ""));
   const draft = r.status === "draft";
@@ -98,6 +108,16 @@ export default async function PayRun({ params }: { params: Promise<{ ws: string;
               ) : null}
             </>
           ) : null}
+          {r.status === "approved" && settings?.check_status === "ready" && (!r.check_status || r.check_status === "draft" || r.check_status === "failed") ? (
+            <ActionButton
+              action={sendRunToCheck.bind(null, slug, r.id)}
+              className="btn small"
+              busy="Sending to Check…"
+              confirm={`Send this run to Check? Check takes the pay and taxes from the bank and pays everyone on ${day(r.pay_date)}.`}
+            >
+              Send to Check
+            </ActionButton>
+          ) : null}
           {r.status === "approved" ? (
             <>
               <ActionButton action={act("paid")} className="btn small" busy="Saving…">
@@ -115,6 +135,33 @@ export default async function PayRun({ params }: { params: Promise<{ ws: string;
           ) : null}
         </nav>
       </div>
+
+      {r.check_status ? (
+        <section className="check-run" aria-label="With Check">
+          <p>
+            <span className={`tag ${r.check_status === "paid" ? "ok" : r.check_status === "failed" || r.check_status === "partially_paid" ? "bad" : "wait"}`}>
+              {CHECK_STATUS[r.check_status] ?? r.check_status}
+            </span>{" "}
+            {r.check_status === "draft" && r.check_error
+              ? `Check didn't take it: ${r.check_error}`
+              : r.check_status === "paid"
+                ? "Check paid everyone and is depositing the taxes."
+                : r.check_status === "failed"
+                  ? "Check couldn't take the money from the bank. Check's dashboard says why; fix it and send again."
+                  : `Check has it${r.check_sent_at ? ` since ${short(r.check_sent_at.slice(0, 10))}` : ""}. It pays everyone on ${day(r.pay_date)}.`}
+          </p>
+          {r.check_totals ? (
+            <p className="small quiet">
+              Check figured {money(Number((r.check_totals as { net?: number }).net ?? 0))} in net pay and {money(Number((r.check_totals as { employer_taxes?: number }).employer_taxes ?? 0))} in employer taxes, {money(Number((r.check_totals as { cash?: number }).cash ?? 0))} from the bank in all.
+            </p>
+          ) : null}
+          {r.check_payroll ? (
+            <ActionButton action={refreshRunFromCheck.bind(null, slug, r.id)} className="btn ghost small" busy="Asking Check…">
+              Check again
+            </ActionButton>
+          ) : null}
+        </section>
+      ) : null}
 
       {warnings.length ? (
         <ul className="issues">

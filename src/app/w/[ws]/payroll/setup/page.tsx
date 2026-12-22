@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { enroll, saveSettings } from "@/lib/act/payroll";
+import { addToCheck } from "@/lib/act/check";
+import { CheckSection } from "@/components/check-section";
 import { ActionButton, ActionForm, Submit } from "@/components/forms";
 import { money, moneyRound } from "@/lib/format";
 import { canSeal } from "@/lib/payroll/crypto";
@@ -25,6 +27,7 @@ export default async function PayrollSetup({ params }: { params: Promise<{ ws: s
   const rate = new Map((pay ?? []).map((p) => [p.staff_id, p]));
   const dcount = (id: string) => (deductions ?? []).filter((d) => d.staff_id === id).length;
   const sealing = canSeal();
+  const checkOn = Boolean(s?.check_company) && !ws.is_demo;
 
   return (
     <>
@@ -176,6 +179,8 @@ export default async function PayrollSetup({ params }: { params: Promise<{ ws: s
         </div>
       </ActionForm>
 
+      <CheckSection ctx={ctx} />
+
       <section className="section" style={{ marginTop: 34 }}>
         <div className="section-head">
           <h2>People</h2>
@@ -193,6 +198,7 @@ export default async function PayrollSetup({ params }: { params: Promise<{ ws: s
                 <th>Paid by</th>
                 <th>SSN</th>
                 <th className="num">Deductions</th>
+                {checkOn ? <th>Check</th> : null}
                 <th />
               </tr>
             </thead>
@@ -217,6 +223,32 @@ export default async function PayrollSetup({ params }: { params: Promise<{ ws: s
                       <td>{e ? (e.pay_method === "direct_deposit" ? `Deposit, ${e.bank_type} ${e.bank_account_last4 ? `ending ${e.bank_account_last4}` : ""}` : "Check") : ""}</td>
                       <td>{e ? (e.ssn_last4 ? `Ends in ${e.ssn_last4}` : <span className="tag wait">missing</span>) : ""}</td>
                       <td className="num">{e ? dcount(x.id) || "" : ""}</td>
+                      {checkOn ? (
+                        <td>
+                          {e ? (
+                            e.check_employee ? (
+                              <>
+                                <span className={`tag ${e.check_onboard === "completed" ? "ok" : e.check_onboard === "needs_attention" ? "wait" : "bad"}`}>
+                                  {e.check_onboard === "completed" ? "Ready" : e.check_onboard === "needs_attention" ? "Needs a look" : "Setup not done"}
+                                </span>
+                                {e.check_onboard !== "completed" ? (
+                                  <ActionForm action={addToCheck.bind(null, slug, x.id)} reset={false} className="form tight">
+                                    <Submit className="btn ghost small" busy="Making a link…">
+                                      Setup link
+                                    </Submit>
+                                  </ActionForm>
+                                ) : null}
+                              </>
+                            ) : (
+                              <ActionForm action={addToCheck.bind(null, slug, x.id)} reset={false} className="form tight">
+                                <Submit className="btn ghost small" busy="Adding…">
+                                  Add to Check
+                                </Submit>
+                              </ActionForm>
+                            )
+                          ) : null}
+                        </td>
+                      ) : null}
                       <td>
                         {e ? (
                           <Link href={`${base}/payroll/people/${x.id}`} className="btn ghost small">
